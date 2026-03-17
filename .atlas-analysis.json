@@ -1,0 +1,198 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "TypeORM",
+  "projectDescription": "A TypeScript & JavaScript ORM for Node.js that supports PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, and more — using both Active Record and Data Mapper patterns.",
+  "theme": "maple",
+  "primaryColor": "#f24c05",
+  "lightColor": "#e8ac7c",
+  "darkColor": "#2c044c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started/installation",
+              "getting-started/quickstart"
+            ]
+          },
+          {
+            "group": "Data Source",
+            "pages": [
+              "data-source/overview",
+              "data-source/options",
+              "data-source/multiple-data-sources",
+              "data-source/api",
+              "data-source/null-and-undefined-handling"
+            ]
+          },
+          {
+            "group": "Entities",
+            "pages": [
+              "entity/entities",
+              "entity/embedded-entities",
+              "entity/entity-inheritance",
+              "entity/tree-entities",
+              "entity/view-entities",
+              "entity/separating-entity-definition"
+            ]
+          },
+          {
+            "group": "Relations",
+            "pages": [
+              "relations/overview",
+              "relations/one-to-one",
+              "relations/many-to-one-one-to-many",
+              "relations/many-to-many",
+              "relations/eager-and-lazy",
+              "relations/faq"
+            ]
+          },
+          {
+            "group": "Working with Entity Manager",
+            "pages": [
+              "entity-manager/working-with-entity-manager",
+              "entity-manager/working-with-repository",
+              "entity-manager/find-options",
+              "entity-manager/custom-repository",
+              "entity-manager/entity-manager-api",
+              "entity-manager/repository-api"
+            ]
+          },
+          {
+            "group": "Query Builder",
+            "pages": [
+              "query-builder/select",
+              "query-builder/insert",
+              "query-builder/update",
+              "query-builder/delete",
+              "query-builder/relational",
+              "query-builder/caching"
+            ]
+          },
+          {
+            "group": "Migrations",
+            "pages": [
+              "migrations/why",
+              "migrations/setup",
+              "migrations/creating",
+              "migrations/generating",
+              "migrations/executing",
+              "migrations/reverting",
+              "migrations/status",
+              "migrations/faking",
+              "migrations/api",
+              "migrations/extra",
+              "migrations/vite"
+            ]
+          },
+          {
+            "group": "Advanced Topics",
+            "pages": [
+              "advanced/transactions",
+              "advanced/indices",
+              "advanced/listeners-and-subscribers",
+              "advanced/logging",
+              "advanced/cli",
+              "advanced/performance-optimizing"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/active-record-data-mapper",
+              "guides/validation",
+              "guides/example-with-express",
+              "guides/usage-with-javascript",
+              "guides/sequelize-migration",
+              "guides/sql-tag",
+              "guides/migration-v1"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Drivers",
+        "groups": [
+          {
+            "group": "Database Drivers",
+            "pages": [
+              "drivers/overview",
+              "drivers/postgres",
+              "drivers/mysql",
+              "drivers/sqlite",
+              "drivers/microsoft-sqlserver",
+              "drivers/mongodb",
+              "drivers/oracle",
+              "drivers/google-spanner",
+              "drivers/sap-hana"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "API Reference",
+            "pages": [
+              "reference/decorator-reference",
+              "reference/query-runner",
+              "reference/data-source-api"
+            ]
+          },
+          {
+            "group": "CLI Reference",
+            "pages": [
+              "reference/cli-overview",
+              "reference/cli-commands"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "help/faq",
+              "help/supported-platforms",
+              "help/support"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Supports both Active Record and Data Mapper patterns",
+    "Works with PostgreSQL, MySQL, MariaDB, SQLite, MS SQL Server, Oracle, SAP HANA, MongoDB, Google Spanner, and more",
+    "TypeScript decorators for entity and column definitions",
+    "Powerful QueryBuilder for complex SQL queries",
+    "Automatic migration generation from entity changes",
+    "Support for eager and lazy relations",
+    "Entity Manager and Repository APIs for data access",
+    "CLI for schema management, migrations, and code generation",
+    "Query caching with Redis and other adapters",
+    "Tree entity support (Closure Table, Nested Set, Materialized Path)",
+    "Cross-platform: Node.js, Browser, React Native, Electron, Ionic",
+    "ESM and CommonJS support"
+  ],
+  "publicApiSurface": [
+    "DataSource",
+    "Entity",
+    "Column / PrimaryColumn / PrimaryGeneratedColumn",
+    "Repository / TreeRepository / MongoRepository",
+    "EntityManager",
+    "QueryBuilder / SelectQueryBuilder / InsertQueryBuilder / UpdateQueryBuilder / DeleteQueryBuilder",
+    "OneToOne / OneToMany / ManyToOne / ManyToMany",
+    "JoinColumn / JoinTable",
+    "MigrationInterface / Migration / MigrationExecutor",
+    "EntitySubscriberInterface",
+    "Index / Unique / Check / Exclusion",
+    "BaseEntity",
+    "EntitySchema",
+    "FindOperator / FindManyOptions / FindOneOptions",
+    "NamingStrategyInterface / DefaultNamingStrategy",
+    "AbstractLogger / FileLogger / SimpleConsoleLogger"
+  ]
+}
