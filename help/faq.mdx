@@ -1,0 +1,175 @@
+---
+title: FAQ
+description: Frequently asked questions about TypeORM, including schema updates, column naming, default values, validation, relations, and more.
+---
+
+<AccordionGroup>
+  <Accordion title="How do I update a database schema?">
+    There are two ways to keep your database tables in sync with your entities.
+
+    **Option 1: Enable automatic synchronization**
+
+    Set `synchronize: true` in your data source options:
+
+    ```typescript
+    import { DataSource } from "typeorm"
+
+    const myDataSource = new DataSource({
+        // ...
+        synchronize: true,
+    })
+    ```
+
+    This automatically syncs your tables with your entities each time the application starts. This is useful during development, but should not be used in production.
+
+    **Option 2: Run schema sync manually via the CLI**
+
+    ```bash
+    typeorm schema:sync
+    ```
+
+    Schema sync is fast. If you are considering disabling `synchronize` during development for performance reasons, check the actual performance first — it is usually not an issue.
+  </Accordion>
+
+  <Accordion title="How do I change a column name in the database?">
+    By default, column names are generated from the property name. To use a different name, pass the `name` option to `@Column`:
+
+    ```typescript
+    @Column({ name: "is_active" })
+    isActive: boolean
+    ```
+  </Accordion>
+
+  <Accordion title="How can I set the default value to a function, such as NOW()?">
+    The `default` column option accepts a function. If the function returns a string, it is used as a raw SQL default value without escaping:
+
+    ```typescript
+    @Column({ default: () => "NOW()" })
+    date: Date
+    ```
+  </Accordion>
+
+  <Accordion title="How do I add validation?">
+    Validation is not part of TypeORM because it is a separate concern. Use [class-validator](https://github.com/pleerock/class-validator) — it integrates well with TypeORM.
+  </Accordion>
+
+  <Accordion title="What does 'owner side' in a relation mean and why do I need @JoinColumn or @JoinTable?">
+    For a `@OneToOne` relation, TypeORM needs to know which table should hold the foreign key column. You indicate this by placing `@JoinColumn` on one side of the relation:
+
+    - If `@JoinColumn` is on `Photo`, a column `userId` is created in the `photo` table.
+    - If `@JoinColumn` is on `User`, a column `photoId` is created in the `user` table.
+
+    The side with `@JoinColumn` is the **owner side**. The other side is the **inverse side**.
+
+    For `@ManyToMany` relations, use `@JoinTable` to indicate the owner side.
+
+    For `@ManyToOne` / `@OneToMany` relations, `@JoinColumn` is not required because the relationship is asymmetric: the table with `@ManyToOne` always holds the foreign key column.
+
+    `@JoinColumn` and `@JoinTable` also accept options to customize join column names, referenced column names, and junction table names.
+  </Accordion>
+
+  <Accordion title="How do I add extra columns to a many-to-many (junction) table?">
+    You cannot add extra columns to a junction table created automatically by a `@ManyToMany` relation. Instead, create a separate entity with two `@ManyToOne` relations pointing to the target entities and add the extra columns on that entity. This produces the same database structure as a junction table and gives you full control over the columns.
+
+    See [many-to-many relations with custom properties](/relations/many-to-many) for details.
+  </Accordion>
+
+  <Accordion title="How do I handle the TypeScript outDir compiler option?">
+    When you use the `outDir` compiler option, make sure to copy any assets and resources your app uses into the output directory.
+
+    An important edge case: if you rename or delete an entity file, the old compiled `.js` file remains in the output directory. TypeORM will see both the old and new entity when it loads from the output directory, which can cause unexpected behavior. After renaming or deleting entities, delete your output directory and recompile the project.
+  </Accordion>
+
+  <Accordion title="How do I use TypeORM with ts-node?">
+    With [ts-node](https://github.com/TypeStrong/ts-node), you can run TypeScript directly without pre-compiling. Configure your entities to match both `.js` and `.ts` files:
+
+    ```typescript
+    {
+        entities: [__dirname + "/entities/**/*{.js,.ts}"],
+        subscribers: [__dirname + "/subscribers/**/*{.js,.ts}"]
+    }
+    ```
+
+    To run TypeORM CLI commands with ts-node, use the appropriate executable:
+
+    ```bash
+    # CommonJS projects
+    npx typeorm-ts-node-commonjs schema:sync
+
+    # ESM projects
+    npx typeorm-ts-node-esm schema:sync
+    ```
+  </Accordion>
+
+  <Accordion title="How do I use TypeORM with Webpack for the backend?">
+    Webpack produces warnings about missing `require` statements for database drivers that TypeORM supports but you are not using. Suppress these with the `webpack-filter-warnings-plugin`:
+
+    ```javascript
+    const FilterWarningsPlugin = require('webpack-filter-warnings-plugin');
+
+    module.exports = {
+        // ...
+        plugins: [
+            new FilterWarningsPlugin({
+                exclude: [/mongodb/, /mssql/, /mysql2/, /oracledb/, /pg/, /pg-native/, /pg-query-stream/, /react-native-sqlite-storage/, /redis/, /sql.js/, /typeorm-aurora-data-api-driver/]
+            })
+        ]
+    };
+    ```
+
+    **Bundling migration files**
+
+    Webpack bundles everything into a single file by default, which breaks migration files that TypeORM needs to identify by name. Use the "Object Syntax" for `entry` to keep migration files as separate output files:
+
+    ```javascript
+    const { globSync } = require("node:fs")
+    const path = require("node:path")
+
+    module.exports = {
+        // ...
+        entry: globSync(path.resolve("src/db/migrations/*.ts")).reduce(
+            (entries, filename) => {
+                const migrationName = path.basename(filename, ".ts")
+                return Object.assign({}, entries, {
+                    [migrationName]: filename,
+                })
+            },
+            {},
+        ),
+        output: {
+            path: __dirname + "/dist/db/migrations",
+            libraryTarget: "umd",
+            filename: "[name].js",
+        },
+    }
+    ```
+
+    When using `mode: 'production'`, Webpack's minimizer can mangle class names, breaking migration identification. Disable minimization:
+
+    ```javascript
+    module.exports = {
+        optimization: {
+            minimize: false,
+        },
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="How do I use TypeORM in ESM projects?">
+    Add `"type": "module"` to your `package.json`. TypeORM will then use dynamic `import()` for entity files.
+
+    To prevent circular dependency import issues with relations, wrap relation type definitions with the `Relation` type:
+
+    ```typescript
+    @Entity()
+    export class User {
+        @OneToOne(() => Profile, (profile) => profile.user)
+        profile: Relation<Profile>
+    }
+    ```
+
+    Using `Relation<T>` prevents the property type from being stored in transpiled code metadata, which avoids circular dependency issues.
+
+    <Warning>Do not use the `Relation` wrapper on non-relation column types.</Warning>
+  </Accordion>
+</AccordionGroup>

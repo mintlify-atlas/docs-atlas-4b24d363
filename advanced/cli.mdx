@@ -1,0 +1,169 @@
+---
+title: Using the TypeORM CLI
+description: Install and use the TypeORM CLI for project initialization, entity creation, subscriber scaffolding, migration management, schema operations, and more.
+---
+
+The TypeORM CLI provides commands for common development tasks including generating migrations, syncing schemas, and running queries.
+
+## Installation
+
+<Tabs>
+  <Tab title="JavaScript projects">
+    Install TypeORM globally:
+
+    ```bash
+    npm install -g typeorm
+    ```
+
+    Or use `npx` without a global install:
+
+    ```bash
+    npx typeorm <command>
+    ```
+  </Tab>
+  <Tab title="TypeScript projects">
+    The CLI is compiled to JavaScript and runs on Node.js. To use it with TypeScript source files, install `ts-node`:
+
+    ```bash
+    npm install ts-node --save-dev
+    ```
+
+    Add a `typeorm` script to `package.json`:
+
+    <Tabs>
+      <Tab title="CommonJS">
+        ```json
+        {
+          "scripts": {
+            "typeorm": "typeorm-ts-node-commonjs"
+          }
+        }
+        ```
+      </Tab>
+      <Tab title="ESM">
+        ```json
+        {
+          "scripts": {
+            "typeorm": "typeorm-ts-node-esm"
+          }
+        }
+        ```
+      </Tab>
+    </Tabs>
+
+    Then run commands via npm:
+
+    ```bash
+    npm run typeorm migration:run -- -d src/data-source.ts
+    ```
+
+    <Note>
+    The `--` before `-d` separates npm arguments from TypeORM arguments.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Available commands
+
+### Project initialization
+
+```bash
+# Create a new TypeORM project in the current directory
+typeorm init
+
+# With a custom name
+typeorm init --name my-project
+
+# Target a specific database
+typeorm init --database mssql
+
+# Generate an ESM project
+typeorm init --name my-project --module esm
+
+# Include an Express setup
+typeorm init --name my-project --express
+
+# Generate a docker-compose.yml
+typeorm init --docker
+```
+
+`typeorm init` creates: `.gitignore`, `package.json`, `README.md`, `tsconfig.json`, `src/entity/User.ts`, and `src/index.ts`.
+
+### Entity and subscriber scaffolding
+
+```bash
+# Create a new entity file
+typeorm entity:create src/entity/User
+
+# Create a new subscriber file
+typeorm subscriber:create src/subscriber/PostSubscriber
+```
+
+### Migration commands
+
+| Command | Description |
+|---------|-------------|
+| `migration:create <path>` | Create an empty migration file. |
+| `migration:generate <path> -d <datasource>` | Auto-generate a migration from entity changes. |
+| `migration:run -d <datasource>` | Execute all pending migrations. |
+| `migration:revert -d <datasource>` | Revert the last executed migration. |
+| `migration:show -d <datasource>` | List all migrations with their execution status. |
+
+See the [Migrations](/migrations/why) section for full documentation on each command.
+
+### Schema commands
+
+<AccordionGroup>
+  <Accordion title="schema:sync — apply schema changes">
+    Synchronizes the database schema with your entity definitions:
+
+    ```bash
+    typeorm schema:sync
+    ```
+
+    <Warning>
+    This can cause data loss in production. Review the generated SQL with `schema:log` first.
+    </Warning>
+  </Accordion>
+  <Accordion title="schema:log — preview sync queries">
+    Prints the SQL queries that `schema:sync` would execute, without running them:
+
+    ```bash
+    typeorm schema:log
+    ```
+  </Accordion>
+  <Accordion title="schema:drop — drop all tables">
+    Drops all tables in the database schema:
+
+    ```bash
+    typeorm schema:drop -- -d path-to-datasource-config
+    ```
+
+    <Warning>
+    This permanently removes all data. Do not run in production without a backup.
+    </Warning>
+  </Accordion>
+</AccordionGroup>
+
+### Utility commands
+
+```bash
+# Run a SQL query directly
+typeorm query "SELECT * FROM users"
+
+# Clear the query result cache
+typeorm cache:clear
+
+# Print installed TypeORM version (local and global)
+typeorm version
+```
+
+## Command reference convention
+
+The examples in this documentation use a globally installed `typeorm`. Depending on your setup, replace `typeorm` at the start of each command with:
+
+| Setup | Prefix |
+|-------|--------|
+| Global install | `typeorm` |
+| npx (no global install) | `npx typeorm` |
+| npm script (TypeScript) | `npm run typeorm` |

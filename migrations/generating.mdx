@@ -1,0 +1,165 @@
+---
+title: Generating migrations
+description: Auto-generate migration files from entity changes using typeorm migration:generate. TypeORM compares your entities against the live database schema and writes the SQL for you.
+---
+
+Instead of writing migration SQL manually, TypeORM can compare your entity definitions with the current database schema and generate the migration file automatically.
+
+<Warning>
+Always review auto-generated migrations before running them in production. The generator works by diffing schema metadata — it may not always produce the semantically correct migration for edge cases like data-preserving renames.
+</Warning>
+
+## Basic usage
+
+```bash
+typeorm migration:generate -d src/data-source.ts src/migrations/post-refactoring
+```
+
+The `-d` flag points to the file that exports your `DataSource` instance. The positional argument is the path and name for the new migration file (without the timestamp or extension — TypeORM adds those).
+
+<Tip>
+If you use `ts-node`, prefix the command with the appropriate wrapper so TypeScript files are supported:
+
+```bash
+npx typeorm-ts-node-commonjs migration:generate -d src/data-source.ts src/migrations/post-refactoring
+```
+</Tip>
+
+## Example output
+
+Given a `Post` entity where `title` was renamed to `name`, the command generates:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm";
+
+export class PostRefactoring1700000000000 implements MigrationInterface {
+    name = 'PostRefactoring1700000000000'
+
+    public async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" ALTER COLUMN "title" RENAME TO "name"`,
+        )
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" ALTER COLUMN "name" RENAME TO "title"`,
+        )
+    }
+}
+```
+
+If no changes are detected, the command exits with code `1` and prints a message.
+
+## CLI flags
+
+<AccordionGroup>
+  <Accordion title="-d / --dataSource (required)">
+    Path to the file where your `DataSource` instance is exported.
+
+    ```bash
+    typeorm migration:generate -d src/data-source.ts src/migrations/my-migration
+    ```
+  </Accordion>
+  <Accordion title="--name — named flag alternative">
+    You can also pass the migration name as a named flag:
+
+    ```bash
+    typeorm migration:generate -- -d src/data-source.ts --name=post-refactoring
+    ```
+  </Accordion>
+  <Accordion title="-p / --pretty — format SQL">
+    Formats the generated SQL queries for readability:
+
+    ```bash
+    typeorm migration:generate -d src/data-source.ts src/migrations/my-migration -p
+    ```
+  </Accordion>
+  <Accordion title="-o / --outputJs — JavaScript output">
+    Generates a CommonJS `.js` file instead of TypeScript:
+
+    ```javascript
+    /**
+     * @typedef {import('typeorm').MigrationInterface} MigrationInterface
+     * @typedef {import('typeorm').QueryRunner} QueryRunner
+     */
+
+    /**
+     * @class
+     * @implements {MigrationInterface}
+     */
+    module.exports = class PostRefactoring1700000000000 {
+        name = 'PostRefactoring1700000000000'
+
+        async up(queryRunner) {
+            await queryRunner.query(
+                `ALTER TABLE "post" ALTER COLUMN "title" RENAME TO "name"`,
+            )
+        }
+
+        async down(queryRunner) {
+            await queryRunner.query(
+                `ALTER TABLE "post" ALTER COLUMN "name" RENAME TO "title"`,
+            )
+        }
+    }
+    ```
+  </Accordion>
+  <Accordion title="--esm — ESM JavaScript output">
+    Combined with `-o`, generates an ESM file using `export class` instead of `module.exports`:
+
+    ```javascript
+    export class PostRefactoring1700000000000 {
+        // ...
+    }
+    ```
+  </Accordion>
+  <Accordion title="-dr / --dryrun — preview without writing">
+    Prints the migration content to stdout without creating a file:
+
+    ```bash
+    typeorm migration:generate -d src/data-source.ts src/migrations/my-migration --dryrun
+    ```
+  </Accordion>
+  <Accordion title="-ch / --check — verify schema is up-to-date">
+    Exits with code `0` if no changes are needed, or `1` if changes were detected. Useful in CI pipelines:
+
+    ```bash
+    typeorm migration:generate -d src/data-source.ts src/migrations/check --check
+    ```
+  </Accordion>
+  <Accordion title="-t / --timestamp — custom timestamp">
+    Override the timestamp used in the migration class name and filename:
+
+    ```bash
+    typeorm migration:generate -d src/data-source.ts src/migrations/my-migration -t 1700000000000
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Workflow recommendation
+
+<Steps>
+  <Step title="Modify your entity">
+    Add, rename, or remove columns and relations in your entity class.
+  </Step>
+  <Step title="Generate the migration">
+    ```bash
+    npx typeorm-ts-node-commonjs migration:generate \
+      -d src/data-source.ts \
+      src/migrations/describe-your-change
+    ```
+  </Step>
+  <Step title="Review the generated file">
+    Open the new migration file and verify the SQL in `up` and `down` matches your intent.
+  </Step>
+  <Step title="Run the migration">
+    ```bash
+    npx typeorm-ts-node-commonjs migration:run -d src/data-source.ts
+    ```
+  </Step>
+</Steps>
+
+<Note>
+Generate a migration after **every** change to your entities. Batching multiple unrelated changes into one migration makes them harder to review and revert.
+</Note>

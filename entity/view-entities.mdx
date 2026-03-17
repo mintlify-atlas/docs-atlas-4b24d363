@@ -1,0 +1,282 @@
+---
+title: View entities
+description: Map database views to TypeORM entities using @ViewEntity and @ViewColumn to query aggregated or pre-joined data.
+---
+
+## What is a view entity?
+
+A view entity is a class that maps to a database view. Create one by defining a class and marking it with `@ViewEntity()`.
+
+### @ViewEntity options
+
+| Option | Description |
+|--------|-------------|
+| `name` | View name. Defaults to the entity class name |
+| `database` | Database name on the selected server |
+| `schema` | Schema name |
+| `expression` | View definition — **required** |
+| `dependsOn` | Other views this view depends on, for correct migration ordering |
+| `materialized` | Whether to create a materialized view (PostgreSQL only) |
+
+## Defining the view expression
+
+The `expression` option accepts either a raw SQL string or a `QueryBuilder` instance.
+
+<Tabs>
+  <Tab title="SQL string">
+    ```typescript
+    @ViewEntity({
+        expression: `
+            SELECT "post"."id" AS "id",
+                   "post"."name" AS "name",
+                   "category"."name" AS "categoryName"
+            FROM "post" "post"
+            LEFT JOIN "category" "category" ON "post"."categoryId" = "category"."id"
+        `
+    })
+    ```
+  </Tab>
+  <Tab title="QueryBuilder">
+    ```typescript
+    @ViewEntity({
+        expression: (dataSource: DataSource) =>
+            dataSource
+                .createQueryBuilder()
+                .select("post.id", "id")
+                .addSelect("post.name", "name")
+                .addSelect("category.name", "categoryName")
+                .from(Post, "post")
+                .leftJoin(Category, "category", "category.id = post.categoryId")
+    })
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+Parameter binding is not supported due to driver limitations. Use literal values directly in the expression instead of bound parameters.
+
+```typescript
+// Wrong — parameter binding does not work in view expressions
+.where("category.name = :name", { name: "Cars" })
+
+// Correct — use a literal value
+.where("category.name = 'Cars'")
+```
+</Warning>
+
+## View columns
+
+Mark entity properties with `@ViewColumn()` to map them to view output columns. The property names must match the aliases in your `SELECT` statement.
+
+<Tabs>
+  <Tab title="SQL string">
+    ```typescript
+    import { ViewEntity, ViewColumn } from "typeorm"
+
+    @ViewEntity({
+        expression: `
+            SELECT "post"."id" AS "id",
+                   "post"."name" AS "name",
+                   "category"."name" AS "categoryName"
+            FROM "post" "post"
+            LEFT JOIN "category" "category" ON "post"."categoryId" = "category"."id"
+        `,
+    })
+    export class PostCategory {
+        @ViewColumn()
+        id: number
+
+        @ViewColumn()
+        name: string
+
+        @ViewColumn()
+        categoryName: string
+    }
+    ```
+  </Tab>
+  <Tab title="QueryBuilder">
+    ```typescript
+    import { ViewEntity, ViewColumn, DataSource } from "typeorm"
+
+    @ViewEntity({
+        expression: (dataSource: DataSource) =>
+            dataSource
+                .createQueryBuilder()
+                .select("post.id", "id")
+                .addSelect("post.name", "name")
+                .addSelect("category.name", "categoryName")
+                .from(Post, "post")
+                .leftJoin(Category, "category", "category.id = post.categoryId"),
+    })
+    export class PostCategory {
+        @ViewColumn()
+        id: number
+
+        @ViewColumn()
+        name: string
+
+        @ViewColumn()
+        categoryName: string
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### @ViewColumn options
+
+| Option | Description |
+|--------|-------------|
+| `name` | Column name in the database view |
+| `transformer` | Unmarshal a database type into an entity type on read. `transformer.to()` is never used since views are read-only |
+
+## Registering view entities
+
+View entities must be registered in your data source options alongside regular entities:
+
+```typescript
+import { DataSource } from "typeorm"
+import { UserView } from "./entities/UserView"
+
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [UserView],
+})
+```
+
+## Materialized views and indices
+
+PostgreSQL supports materialized views. You can add indices to their columns:
+
+```typescript
+@ViewEntity({
+    materialized: true,
+    expression: (dataSource: DataSource) =>
+        dataSource
+            .createQueryBuilder()
+            .select("post.id", "id")
+            .addSelect("post.name", "name")
+            .addSelect("category.name", "categoryName")
+            .from(Post, "post")
+            .leftJoin(Category, "category", "category.id = post.categoryId"),
+})
+export class PostCategory {
+    @ViewColumn()
+    id: number
+
+    @Index()
+    @ViewColumn()
+    name: string
+
+    @Index("catname-idx")
+    @ViewColumn()
+    categoryName: string
+}
+```
+
+<Note>
+Only the `unique` option is supported for indices on materialized views. All other index options are ignored.
+
+```typescript
+@Index("name-idx", { unique: true })
+@ViewColumn()
+name: string
+```
+</Note>
+
+## Complete example
+
+The following example creates two source entities and a view that aggregates data from both:
+
+<Steps>
+  <Step title="Define source entities">
+    <CodeGroup>
+
+    ```typescript Category.ts
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+    @Entity()
+    export class Category {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+    }
+    ```
+
+    ```typescript Post.ts
+    import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from "typeorm"
+    import { Category } from "./Category"
+
+    @Entity()
+    export class Post {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+
+        @Column()
+        categoryId: number
+
+        @ManyToOne(() => Category)
+        @JoinColumn({ name: "categoryId" })
+        category: Category
+    }
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Define the view entity">
+    ```typescript
+    import { ViewEntity, ViewColumn, DataSource } from "typeorm"
+
+    @ViewEntity({
+        expression: (dataSource: DataSource) =>
+            dataSource
+                .createQueryBuilder()
+                .select("post.id", "id")
+                .addSelect("post.name", "name")
+                .addSelect("category.name", "categoryName")
+                .from(Post, "post")
+                .leftJoin(Category, "category", "category.id = post.categoryId"),
+    })
+    export class PostCategory {
+        @ViewColumn()
+        id: number
+
+        @ViewColumn()
+        name: string
+
+        @ViewColumn()
+        categoryName: string
+    }
+    ```
+  </Step>
+
+  <Step title="Query the view">
+    ```typescript
+    const postCategories = await dataSource.manager.find(PostCategory)
+    const postCategory = await dataSource.manager.findOneBy(PostCategory, { id: 1 })
+    ```
+
+    Results:
+
+    ```javascript
+    // postCategories
+    [
+      PostCategory { id: 1, name: 'About BMW', categoryName: 'Cars' },
+      PostCategory { id: 2, name: 'About Boeing', categoryName: 'Airplanes' }
+    ]
+
+    // postCategory
+    PostCategory { id: 1, name: 'About BMW', categoryName: 'Cars' }
+    ```
+  </Step>
+</Steps>

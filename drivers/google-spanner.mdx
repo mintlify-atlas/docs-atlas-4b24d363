@@ -1,0 +1,67 @@
+---
+title: Google Spanner
+description: Install and configure the Google Cloud Spanner driver for TypeORM, including authentication setup and emulator configuration.
+---
+
+TypeORM supports Google Cloud Spanner via the `@google-cloud/spanner` package.
+
+## Installation
+
+```bash
+npm install @google-cloud/spanner
+```
+
+## Authentication
+
+Google Cloud credentials are supplied through the `GOOGLE_APPLICATION_CREDENTIALS` environment variable:
+
+<Tabs>
+  <Tab title="Linux / macOS">
+    ```bash
+    export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json"
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```bash
+    set GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\service-account-key.json
+    ```
+  </Tab>
+</Tabs>
+
+Replace the path with the location of your service account JSON key file.
+
+## Data source configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "spanner",
+    projectId: "your-gcp-project",
+    instanceId: "your-spanner-instance",
+    databaseId: "your-database",
+    synchronize: true,
+    entities: ["src/entities/**/*.ts"],
+})
+```
+
+## Using the emulator
+
+To connect to the Spanner emulator during development, set the `SPANNER_EMULATOR_HOST` environment variable before starting your application:
+
+<Tabs>
+  <Tab title="Linux / macOS">
+    ```bash
+    export SPANNER_EMULATOR_HOST=localhost:9010
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```bash
+    set SPANNER_EMULATOR_HOST=localhost:9010
+    ```
+  </Tab>
+</Tabs>
+
+## Column types
+
+`bool`, `int64`, `float64`, `numeric`, `string`, `json`, `bytes`, `date`, `timestamp`, `array`

@@ -1,122 +1,183 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "TypeORM",
+  "theme": "maple",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#f24c05",
+    "light": "#e8ac7c",
+    "dark": "#2c044c"
   },
   "favicon": "/favicon.svg",
+  "logo": {
+    "light": "https://media.brand.dev/81ee8f0b-8cc2-4f3e-8c4b-9f6ecdfcd1fc.png",
+    "dark": "https://media.brand.dev/81ee8f0b-8cc2-4f3e-8c4b-9f6ecdfcd1fc.png"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/typeorm/typeorm"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/typeorm/typeorm"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
-              "quickstart",
-              "development"
+              "introduction",
+              "getting-started/installation",
+              "getting-started/quickstart"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Data Source",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "data-source/overview",
+              "data-source/options",
+              "data-source/multiple-data-sources",
+              "data-source/api",
+              "data-source/null-and-undefined-handling"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Entities",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "entity/entities",
+              "entity/embedded-entities",
+              "entity/entity-inheritance",
+              "entity/tree-entities",
+              "entity/view-entities",
+              "entity/separating-entity-definition"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Relations",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "relations/overview",
+              "relations/one-to-one",
+              "relations/many-to-one-one-to-many",
+              "relations/many-to-many",
+              "relations/eager-and-lazy",
+              "relations/faq"
+            ]
+          },
+          {
+            "group": "Working with Entity Manager",
+            "pages": [
+              "entity-manager/working-with-entity-manager",
+              "entity-manager/working-with-repository",
+              "entity-manager/find-options",
+              "entity-manager/custom-repository",
+              "entity-manager/entity-manager-api",
+              "entity-manager/repository-api"
+            ]
+          },
+          {
+            "group": "Query Builder",
+            "pages": [
+              "query-builder/select",
+              "query-builder/insert",
+              "query-builder/update",
+              "query-builder/delete",
+              "query-builder/relational",
+              "query-builder/caching"
+            ]
+          },
+          {
+            "group": "Migrations",
+            "pages": [
+              "migrations/why",
+              "migrations/setup",
+              "migrations/creating",
+              "migrations/generating",
+              "migrations/executing",
+              "migrations/reverting",
+              "migrations/status",
+              "migrations/faking",
+              "migrations/api",
+              "migrations/extra",
+              "migrations/vite"
+            ]
+          },
+          {
+            "group": "Advanced Topics",
+            "pages": [
+              "advanced/transactions",
+              "advanced/indices",
+              "advanced/listeners-and-subscribers",
+              "advanced/logging",
+              "advanced/cli",
+              "advanced/performance-optimizing"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/active-record-data-mapper",
+              "guides/validation",
+              "guides/example-with-express",
+              "guides/usage-with-javascript",
+              "guides/sequelize-migration",
+              "guides/sql-tag",
+              "guides/migration-v1"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "Drivers",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Database Drivers",
             "pages": [
-              "api-reference/introduction"
+              "drivers/overview",
+              "drivers/postgres",
+              "drivers/mysql",
+              "drivers/sqlite",
+              "drivers/microsoft-sqlserver",
+              "drivers/mongodb",
+              "drivers/oracle",
+              "drivers/google-spanner",
+              "drivers/sap-hana"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "API Reference",
+            "pages": [
+              "reference/decorator-reference",
+              "reference/query-runner",
+              "reference/data-source-api"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "CLI Reference",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "reference/cli-overview",
+              "reference/cli-commands"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "help/faq",
+              "help/supported-platforms",
+              "help/support"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

@@ -1,0 +1,77 @@
+---
+title: Custom repositories
+description: Learn how to extend TypeORM repositories with custom methods and how to use them safely inside transactions.
+---
+
+Custom repositories let you add domain-specific query methods directly to a repository, so you can call `userRepository.findByName(...)` instead of scattering inline query builders throughout your codebase.
+
+## Creating a custom repository
+
+Use the `.extend()` method on any repository to add new methods. The value of `this` inside each method refers to the repository instance, giving you access to all built-in methods and `createQueryBuilder`.
+
+```typescript
+// user.repository.ts
+export const UserRepository = dataSource.getRepository(User).extend({
+    findByName(firstName: string, lastName: string) {
+        return this.createQueryBuilder("user")
+            .where("user.firstName = :firstName", { firstName })
+            .andWhere("user.lastName = :lastName", { lastName })
+            .getMany()
+    },
+})
+
+// user.controller.ts
+export class UserController {
+    users() {
+        return UserRepository.findByName("Timber", "Saw")
+    }
+}
+```
+
+<Tip>
+  `.extend()` returns a new repository with your methods merged in. The original repository returned by `getRepository` is not modified.
+</Tip>
+
+## Storing a base repository
+
+A simpler pattern — without custom methods — is to export the repository directly:
+
+```typescript
+// user.repository.ts
+export const UserRepository = dataSource.getRepository(User)
+
+// user.controller.ts
+export class UserController {
+    users() {
+        return UserRepository.find()
+    }
+}
+```
+
+## Using custom repositories in transactions
+
+Transactions run with their own scoped `EntityManager`. You must **not** use the global `UserRepository` inside a transaction — instead, use `manager.withRepository()` to get a transaction-aware version of your custom repository:
+
+```typescript
+await dataSource.transaction(async (manager) => {
+    // wrap your custom repository in the transaction's manager
+    const userRepository = manager.withRepository(UserRepository)
+    await userRepository.findByName("Timber", "Saw")
+})
+```
+
+<Warning>
+  Using the global repository (from `dataSource.getRepository`) inside a `transaction` callback will run queries **outside** the transaction, which can lead to data inconsistency.
+</Warning>
+
+## Typing custom repositories
+
+When you need to type a parameter that accepts your custom repository, use `typeof` on the exported constant:
+
+```typescript
+import { UserRepository } from "./user.repository"
+
+function doWork(repo: typeof UserRepository) {
+    return repo.findByName("Timber", "Saw")
+}
+```

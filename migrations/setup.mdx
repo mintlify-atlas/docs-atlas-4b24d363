@@ -1,0 +1,101 @@
+---
+title: Setting up migrations
+description: Configure your TypeORM DataSource to use migrations, including the migrations directory, table name, and transaction mode.
+---
+
+Before you can create or run migrations you need to configure your `DataSource` correctly.
+
+## Basic configuration
+
+```typescript
+export default new DataSource({
+    // Disable automatic schema sync — required when using migrations
+    synchronize: false,
+
+    // Tell TypeORM where your migration files live
+    migrations: [__dirname + "/migrations/**/*{.js,.ts}"],
+
+    // Optional settings
+    migrationsRun: false,
+    migrationsTableName: "migrations",
+    migrationsTransactionMode: "all",
+
+    // ... other connection options
+})
+```
+
+## Required settings
+
+### `synchronize: false`
+
+Turning off automatic schema synchronisation is essential. If `synchronize` is `true`, TypeORM will alter the schema on every startup, making migrations redundant and potentially destructive.
+
+### `migrations`
+
+Tells TypeORM which migration files to load. Accepts glob patterns pointing to directories, or an array of migration classes.
+
+<Tabs>
+  <Tab title="Glob pattern (recommended)">
+    ```typescript
+    migrations: [__dirname + "/migrations/**/*{.js,.ts}"]
+    ```
+
+    Matching both `.js` and `.ts` lets you run migrations in development (TypeScript source) and from a compiled Docker image (JavaScript) without changing your config.
+  </Tab>
+  <Tab title="Explicit classes">
+    ```typescript
+    import FirstMigration from "./migrations/1700000000000-first-migration"
+    import SecondMigration from "./migrations/1700000000001-second-migration"
+
+    export default new DataSource({
+        migrations: [FirstMigration, SecondMigration],
+    })
+    ```
+
+    More explicit, but requires manual updates whenever you add a migration.
+  </Tab>
+</Tabs>
+
+## Optional settings
+
+### `migrationsRun`
+
+When `true`, all pending migrations run automatically every time the application starts.
+
+```typescript
+migrationsRun: true
+```
+
+Default: `false`. Useful for environments where you always want the database to be up-to-date on startup (for example, inside a Docker entrypoint).
+
+<Warning>
+With `migrationsRun: true`, a bad migration will crash your application on startup. Test migrations thoroughly before deploying.
+</Warning>
+
+### `migrationsTableName`
+
+The name of the table TypeORM uses to track which migrations have been executed. Defaults to `"migrations"`.
+
+```typescript
+migrationsTableName: "some_custom_migrations_table"
+```
+
+Change this if `migrations` conflicts with an existing table in your schema.
+
+### `migrationsTransactionMode`
+
+Controls how TypeORM wraps migrations in database transactions.
+
+| Value | Behaviour |
+|-------|-----------|
+| `"all"` | All pending migrations run inside a single transaction (default). |
+| `"each"` | Each migration runs in its own individual transaction. |
+| `"none"` | No transaction wrapping. You manage transactions yourself. |
+
+```typescript
+migrationsTransactionMode: "each"
+```
+
+<Tip>
+Use `"none"` or `"each"` when you need to run statements that cannot execute inside a transaction, such as `CREATE INDEX CONCURRENTLY` in PostgreSQL.
+</Tip>

@@ -1,0 +1,53 @@
+---
+title: Drivers overview
+description: TypeORM supports a wide range of SQL and NoSQL databases. This page summarizes supported drivers and links to their configuration guides.
+---
+
+TypeORM supports the following databases and runtimes. Each driver has its own installation package and configuration options.
+
+<CardGroup cols={2}>
+  <Card title="PostgreSQL" icon="database" href="/drivers/postgres">
+    Supports PostgreSQL, CockroachDB, and Amazon Aurora PostgreSQL.
+  </Card>
+  <Card title="MySQL / MariaDB" icon="database" href="/drivers/mysql">
+    Supports MySQL, MariaDB, and Amazon Aurora MySQL.
+  </Card>
+  <Card title="SQLite" icon="database" href="/drivers/sqlite">
+    Supports better-sqlite3 (Node.js) and sql.js (browser). Also supports Capacitor, Cordova, Expo, NativeScript, and React Native.
+  </Card>
+  <Card title="Microsoft SQL Server" icon="database" href="/drivers/microsoft-sqlserver">
+    Supports SQL Server via the `mssql` / tedious driver, including Windows auth and Azure SQL.
+  </Card>
+  <Card title="MongoDB" icon="database" href="/drivers/mongodb">
+    Supports MongoDB Node.js driver v7+. Includes MongoRepository and MongoEntityManager.
+  </Card>
+  <Card title="Oracle" icon="database" href="/drivers/oracle">
+    Supports Oracle Database via `oracledb` in thin or thick mode.
+  </Card>
+  <Card title="Google Spanner" icon="database" href="/drivers/google-spanner">
+    Supports Google Cloud Spanner via `@google-cloud/spanner`.
+  </Card>
+  <Card title="SAP HANA" icon="database" href="/drivers/sap-hana">
+    Supports SAP HANA 2.0 and SAP HANA Cloud via `@sap/hana-client`.
+  </Card>
+</CardGroup>
+
+## Comparison
+
+| Database | Package | Data source type(s) | Notes |
+|---|---|---|---|
+| PostgreSQL | `pg` | `postgres`, `aurora-postgres` | Full-featured; recommended for most projects |
+| CockroachDB | `pg` | `cockroachdb` | PostgreSQL-compatible; returns numerics as strings |
+| MySQL | `mysql2` | `mysql`, `aurora-mysql` | Requires `mysql2`; `mysql` package no longer supported |
+| MariaDB | `mysql2` | `mariadb` | Additional types: `uuid`, `inet4`, `inet6` |
+| SQLite (Node.js) | `better-sqlite3` | `better-sqlite3` | Replaces the old `sqlite` / `sqlite3` type |
+| SQLite (browser) | `sql.js` | `sqljs` | In-memory; auto-save to localStorage or IndexedDB |
+| SQL Server | `mssql` | `mssql` | Supports Windows auth, Azure SQL |
+| MongoDB | `mongodb` | `mongodb` | Requires driver v7+; RDBMS features not available |
+| Oracle | `oracledb` | `oracle` | Thin mode by default; thick mode requires additional setup |
+| Google Spanner | `@google-cloud/spanner` | `spanner` | Requires `GOOGLE_APPLICATION_CREDENTIALS` |
+| SAP HANA | `@sap/hana-client` | `sap` | Supports vector types (`real_vector`, `half_vector`) |
+
+<Note>
+  All drivers share a common set of `DataSource` options such as `synchronize`, `migrations`, `entities`, `logging`, and `cache`. See the Data Source Options reference for details.
+</Note>

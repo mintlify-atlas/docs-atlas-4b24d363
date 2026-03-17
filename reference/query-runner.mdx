@@ -1,0 +1,429 @@
+---
+title: QueryRunner API
+description: Complete API reference for the TypeORM QueryRunner interface, covering connection management, transactions, queries, schema operations, and SQL memory mode.
+---
+
+A `QueryRunner` runs queries on a single database connection. Each new instance takes a connection from the connection pool (for databases that support pooling). Use the `createQueryRunner` method on a `DataSource` to obtain an instance.
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+```
+
+<Warning>Always call `release()` when you are finished with a `QueryRunner` to return the connection to the pool.</Warning>
+
+## Basic usage
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+await queryRunner.query("SELECT 1")
+await queryRunner.release()
+```
+
+You can also explicitly acquire a connection first:
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+await queryRunner.connect()
+await queryRunner.release()
+```
+
+## Explicit resource management
+
+`QueryRunner` implements `AsyncDisposable`, so you can use the `await using` syntax to have it released automatically:
+
+```typescript
+async function updateSalaries() {
+    await using queryRunner = dataSource.createQueryRunner()
+    await queryRunner.manager.update(Employee, { level: "junior" }, { bonus: 0.2 })
+    await queryRunner.manager.update(Employee, { level: "senior" }, { bonus: 0.1 })
+    // automatically released here
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `connection` | `DataSource` | The `DataSource` that owns this query runner. |
+| `broadcaster` | `Broadcaster` | Used to broadcast entity events on this connection. |
+| `manager` | `EntityManager` | An `EntityManager` scoped to this query runner's connection. |
+| `isReleased` | `boolean` | `true` after `release()` is called. Methods cannot be called after release. |
+| `isTransactionActive` | `boolean` | `true` while a transaction is in progress. |
+| `data` | `ObjectLiteral` | Temporary user data. Useful for sharing state with subscribers. |
+
+## Connection management
+
+### `connect()`
+
+```typescript
+connect(): Promise<any>
+```
+
+Explicitly acquires a database connection from the pool. Returns the raw database connection. You do not need to call this before issuing queries — a connection is acquired automatically on the first query.
+
+### `release()`
+
+```typescript
+release(): Promise<void>
+```
+
+Releases the database connection back to the pool. After calling `release()`, the query runner can no longer be used.
+
+### `[Symbol.asyncDispose]()`
+
+```typescript
+[Symbol.asyncDispose](): Promise<void>
+```
+
+Called automatically when using `await using`. Equivalent to `release()`.
+
+### `beforeMigration()`
+
+```typescript
+beforeMigration(): Promise<void>
+```
+
+Called internally before migrations are run.
+
+### `afterMigration()`
+
+```typescript
+afterMigration(): Promise<void>
+```
+
+Called internally after migrations are run.
+
+## Query execution
+
+### `query()`
+
+```typescript
+query(query: string, parameters?: any[]): Promise<any>
+query(query: string, parameters: any[] | undefined, useStructuredResult: true): Promise<QueryResult>
+```
+
+Executes a raw SQL query. Pass `true` as the third argument to get a structured `QueryResult` object instead of raw database results.
+
+```typescript
+const result = await queryRunner.query("SELECT * FROM users WHERE id = $1", [1])
+```
+
+### `sql()`
+
+```typescript
+sql<T = any>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T>
+```
+
+Tagged template function for raw SQL queries. Template expressions are automatically parameterized.
+
+```typescript
+const users = await queryRunner.sql`SELECT * FROM users WHERE id = ${id}`
+```
+
+<Note>Only supported by relational databases. MongoDB is not supported.</Note>
+
+### `stream()`
+
+```typescript
+stream(
+    query: string,
+    parameters?: any[],
+    onEnd?: Function,
+    onError?: Function,
+): Promise<ReadStream>
+```
+
+Executes a query and returns a raw data stream.
+
+## Transaction management
+
+### `startTransaction()`
+
+```typescript
+startTransaction(isolationLevel?: IsolationLevel): Promise<void>
+```
+
+Starts a new transaction. Optionally specify an isolation level (`READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE`).
+
+### `commitTransaction()`
+
+```typescript
+commitTransaction(): Promise<void>
+```
+
+Commits the active transaction. Throws if no transaction is active.
+
+### `rollbackTransaction()`
+
+```typescript
+rollbackTransaction(): Promise<void>
+```
+
+Rolls back the active transaction. Throws if no transaction is active.
+
+**Example:**
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+try {
+    await queryRunner.startTransaction()
+    await queryRunner.manager.save(user)
+    await queryRunner.commitTransaction()
+} catch (err) {
+    await queryRunner.rollbackTransaction()
+} finally {
+    await queryRunner.release()
+}
+```
+
+## Schema introspection
+
+### `getDatabases()`
+
+```typescript
+getDatabases(): Promise<string[]>
+```
+
+Returns all available database names including system databases.
+
+### `getSchemas()`
+
+```typescript
+getSchemas(database?: string): Promise<string[]>
+```
+
+Returns all available schema names. Useful for SQL Server and PostgreSQL.
+
+### `getTable()`
+
+```typescript
+getTable(tablePath: string): Promise<Table | undefined>
+```
+
+Loads a table by name from the database.
+
+### `getTables()`
+
+```typescript
+getTables(tablePaths?: string[]): Promise<Table[]>
+```
+
+Loads all tables (or specified tables) from the database.
+
+### `getView()`
+
+```typescript
+getView(viewPath: string): Promise<View | undefined>
+```
+
+Loads a view by name from the database.
+
+### `getViews()`
+
+```typescript
+getViews(viewPaths?: string[]): Promise<View[]>
+```
+
+Loads all views (or specified views) from the database.
+
+### `getReplicationMode()`
+
+```typescript
+getReplicationMode(): ReplicationMode
+```
+
+Returns the current replication mode (`master` or `slave`).
+
+### `hasDatabase()`
+
+```typescript
+hasDatabase(database: string): Promise<boolean>
+```
+
+Returns `true` if a database with the given name exists.
+
+### `getCurrentDatabase()`
+
+```typescript
+getCurrentDatabase(): Promise<string | undefined>
+```
+
+Returns the name of the currently active database.
+
+### `hasSchema()`
+
+```typescript
+hasSchema(schema: string): Promise<boolean>
+```
+
+Returns `true` if a schema with the given name exists.
+
+### `getCurrentSchema()`
+
+```typescript
+getCurrentSchema(): Promise<string | undefined>
+```
+
+Returns the name of the currently active schema.
+
+### `hasTable()`
+
+```typescript
+hasTable(table: Table | string): Promise<boolean>
+```
+
+Returns `true` if a table with the given name exists.
+
+### `hasColumn()`
+
+```typescript
+hasColumn(table: Table | string, columnName: string): Promise<boolean>
+```
+
+Returns `true` if the specified column exists in the table.
+
+## Schema manipulation
+
+### Database and schema operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createDatabase` | `(database: string, ifNotExists?: boolean): Promise<void>` | Creates a new database. |
+| `dropDatabase` | `(database: string, ifExists?: boolean): Promise<void>` | Drops a database. |
+| `createSchema` | `(schemaPath: string, ifNotExists?: boolean): Promise<void>` | Creates a new schema. |
+| `dropSchema` | `(schemaPath: string, ifExists?: boolean, isCascade?: boolean): Promise<void>` | Drops a schema. |
+| `clearDatabase` | `(database?: string): Promise<void>` | Removes all tables from the database. Use with caution. |
+
+### Table operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createTable` | `(table: Table, ifNotExists?: boolean, createForeignKeys?: boolean, createIndices?: boolean): Promise<void>` | Creates a new table. |
+| `dropTable` | `(table: Table \| string, ifExists?: boolean, dropForeignKeys?: boolean, dropIndices?: boolean): Promise<void>` | Drops a table. |
+| `renameTable` | `(oldTableOrName: Table \| string, newTableName: string): Promise<void>` | Renames a table. |
+| `changeTableComment` | `(tableOrName: Table \| string, comment?: string): Promise<void>` | Changes a table comment. MySQL and MariaDB only. |
+| `clearTable` | `(tableName: string, options?: { cascade?: boolean }): Promise<void>` | Truncates a table. Cannot be reverted in a transaction. |
+
+### View operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createView` | `(view: View, syncWithMetadata?: boolean, oldView?: View): Promise<void>` | Creates a new view. |
+| `dropView` | `(view: View \| string, ifExists?: boolean): Promise<void>` | Drops a view. |
+
+### Column operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `addColumn` | `(table: Table \| string, column: TableColumn): Promise<void>` | Adds a column to a table. |
+| `addColumns` | `(table: Table \| string, columns: TableColumn[]): Promise<void>` | Adds multiple columns to a table. |
+| `renameColumn` | `(table: Table \| string, oldColumnOrName: TableColumn \| string, newColumnOrName: TableColumn \| string): Promise<void>` | Renames a column. |
+| `changeColumn` | `(table: Table \| string, oldColumn: TableColumn \| string, newColumn: TableColumn): Promise<void>` | Changes a column definition. |
+| `changeColumns` | `(table: Table \| string, changedColumns: { oldColumn: TableColumn; newColumn: TableColumn }[]): Promise<void>` | Changes multiple column definitions. |
+| `dropColumn` | `(table: Table \| string, column: TableColumn \| string, ifExists?: boolean): Promise<void>` | Drops a column. |
+| `dropColumns` | `(table: Table \| string, columns: TableColumn[] \| string[], ifExists?: boolean): Promise<void>` | Drops multiple columns. |
+
+### Primary key operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createPrimaryKey` | `(table: Table \| string, columnNames: string[], constraintName?: string): Promise<void>` | Creates a primary key. |
+| `updatePrimaryKeys` | `(table: Table \| string, columns: TableColumn[]): Promise<void>` | Updates composite primary keys. |
+| `dropPrimaryKey` | `(table: Table \| string, constraintName?: string, ifExists?: boolean): Promise<void>` | Drops a primary key. |
+
+### Unique constraint operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createUniqueConstraint` | `(table: Table \| string, uniqueConstraint: TableUnique): Promise<void>` | Creates a unique constraint. |
+| `createUniqueConstraints` | `(table: Table \| string, uniqueConstraints: TableUnique[]): Promise<void>` | Creates multiple unique constraints. |
+| `dropUniqueConstraint` | `(table: Table \| string, uniqueOrName: TableUnique \| string, ifExists?: boolean): Promise<void>` | Drops a unique constraint. |
+| `dropUniqueConstraints` | `(table: Table \| string, uniqueConstraints: TableUnique[], ifExists?: boolean): Promise<void>` | Drops multiple unique constraints. |
+
+### Check constraint operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createCheckConstraint` | `(table: Table \| string, checkConstraint: TableCheck): Promise<void>` | Creates a check constraint. |
+| `createCheckConstraints` | `(table: Table \| string, checkConstraints: TableCheck[]): Promise<void>` | Creates multiple check constraints. |
+| `dropCheckConstraint` | `(table: Table \| string, checkOrName: TableCheck \| string, ifExists?: boolean): Promise<void>` | Drops a check constraint. |
+| `dropCheckConstraints` | `(table: Table \| string, checkConstraints: TableCheck[], ifExists?: boolean): Promise<void>` | Drops multiple check constraints. |
+
+### Exclusion constraint operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createExclusionConstraint` | `(table: Table \| string, exclusionConstraint: TableExclusion): Promise<void>` | Creates an exclusion constraint. |
+| `createExclusionConstraints` | `(table: Table \| string, exclusionConstraints: TableExclusion[]): Promise<void>` | Creates multiple exclusion constraints. |
+| `dropExclusionConstraint` | `(table: Table \| string, exclusionOrName: TableExclusion \| string, ifExists?: boolean): Promise<void>` | Drops an exclusion constraint. |
+| `dropExclusionConstraints` | `(table: Table \| string, exclusionConstraints: TableExclusion[], ifExists?: boolean): Promise<void>` | Drops multiple exclusion constraints. |
+
+### Foreign key operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createForeignKey` | `(table: Table \| string, foreignKey: TableForeignKey): Promise<void>` | Creates a foreign key. |
+| `createForeignKeys` | `(table: Table \| string, foreignKeys: TableForeignKey[]): Promise<void>` | Creates multiple foreign keys. |
+| `dropForeignKey` | `(table: Table \| string, foreignKeyOrName: TableForeignKey \| string, ifExists?: boolean): Promise<void>` | Drops a foreign key. |
+| `dropForeignKeys` | `(table: Table \| string, foreignKeys: TableForeignKey[], ifExists?: boolean): Promise<void>` | Drops multiple foreign keys. |
+
+### Index operations
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `createIndex` | `(table: Table \| string, index: TableIndex): Promise<void>` | Creates an index. |
+| `createIndices` | `(table: Table \| string, indices: TableIndex[]): Promise<void>` | Creates multiple indices. |
+| `dropIndex` | `(table: Table \| string, index: TableIndex \| string, ifExists?: boolean): Promise<void>` | Drops an index. |
+| `dropIndices` | `(table: Table \| string, indices: TableIndex[], ifExists?: boolean): Promise<void>` | Drops multiple indices. |
+
+## SQL memory mode
+
+SQL memory mode captures queries in memory rather than executing them. This is used internally by the schema synchronization log feature.
+
+### `enableSqlMemory()`
+
+```typescript
+enableSqlMemory(): void
+```
+
+Enables SQL memory mode. Queries are stored in memory instead of being executed.
+
+### `disableSqlMemory()`
+
+```typescript
+disableSqlMemory(): void
+```
+
+Disables SQL memory mode and flushes all memorized queries.
+
+### `clearSqlMemory()`
+
+```typescript
+clearSqlMemory(): void
+```
+
+Flushes all memorized queries without disabling memory mode.
+
+### `getMemorySql()`
+
+```typescript
+getMemorySql(): SqlInMemory
+```
+
+Returns all queries stored in memory. Parameters are already resolved.
+
+### `executeMemoryUpSql()`
+
+```typescript
+executeMemoryUpSql(): Promise<void>
+```
+
+Executes all memorized "up" queries.
+
+### `executeMemoryDownSql()`
+
+```typescript
+executeMemoryDownSql(): Promise<void>
+```
+
+Executes all memorized "down" queries.

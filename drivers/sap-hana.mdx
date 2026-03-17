@@ -1,0 +1,109 @@
+---
+title: SAP HANA
+description: Install and configure the SAP HANA driver for TypeORM, including pool settings, SSL, and vector type support.
+---
+
+TypeORM supports SAP HANA 2.0 and SAP HANA Cloud via the `@sap/hana-client` package.
+
+## Installation
+
+```bash
+npm install @sap/hana-client
+```
+
+<Note>
+  If you are using TypeORM 0.3.25 or earlier, `hdb-pool` is also required for connection pooling. From TypeORM v1 onward, pooling is managed internally.
+</Note>
+
+## Data source configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "sap",
+    host: "localhost",
+    port: 30015,
+    username: "SYSTEM",
+    password: "password",
+    database: "HXE",
+    synchronize: true,
+    entities: ["src/entities/**/*.ts"],
+})
+```
+
+## Data source options
+
+| Option | Description |
+|---|---|
+| `host` | SAP HANA server hostname. |
+| `port` | SAP HANA server port, e.g. `30015`. |
+| `username` | Database username. |
+| `password` | Database password. |
+| `database` | Database name. |
+| `encrypt` | Encrypt the connection. |
+| `sslValidateCertificate` | Validate the SSL certificate. |
+| `key` | Private key for the encrypted connection. |
+| `cert` | Public certificate for the encrypted connection. |
+| `ca` | Certificate authority for the encrypted connection. |
+| `driver` | Explicit `@sap/hana-client` module instance. If omitted, TypeORM loads it automatically. |
+
+### Pool options
+
+| Option | Default | Description |
+|---|---|---|
+| `pool.maxConnectedOrPooled` | `10` | Max active or idle connections. |
+| `pool.maxPooledIdleTime` | `30` | Seconds before an idle connection is closed. |
+| `pool.maxWaitTimeoutIfPoolExhausted` | `0` | Milliseconds to wait for a connection when the pool is exhausted. Requires `@sap/hana-client` v2.27+. |
+| `pool.pingCheck` | `false` | Validate connections before use. |
+| `pool.poolCapacity` | | Max connections to keep available. |
+
+Additional options can be passed in the `extra` object. See the SAP HANA Client [Node.js Connection Properties](https://help.sap.com/docs/SAP_HANA_CLIENT/f1b440ded6144a54ada97ff95dac7adf/4fe9978ebac44f35b9369ef5a4a26f4c.html) reference.
+
+## Column types
+
+TypeORM's SAP driver supports: `tinyint`, `smallint`, `integer`, `bigint`, `smalldecimal`, `decimal`, `real`, `double`, `date`, `time`, `seconddate`, `timestamp`, `boolean`, `char`, `nchar`, `varchar`, `nvarchar`, `text`, `alphanum`, `shorttext`, `array`, `varbinary`, `blob`, `clob`, `nclob`, `st_geometry`, `st_point`, `real_vector`, `half_vector`
+
+Some types deprecated or removed in SAP HANA Cloud are automatically converted to the closest available alternative.
+
+See the SAP Help pages for the full list:
+- [SAP HANA 2.0 Data Types](https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/20a1569875191014b507cf392724b7eb.html)
+- [SAP HANA Cloud Data Types](https://help.sap.com/docs/hana-cloud-database/sap-hana-cloud-sap-hana-database-sql-reference-guide/data-types)
+
+## Vector types
+
+SAP HANA Cloud introduced `real_vector` (2024Q1) and `half_vector` (2025Q2). TypeORM also provides cross-database aliases `vector` and `halfvec` for consistency with PostgreSQL.
+
+```typescript
+@Entity()
+export class Document {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    // SAP HANA native type names
+    @Column("real_vector", { length: 1536 })
+    embedding: Buffer | number[]
+
+    @Column("half_vector", { length: 768 })
+    reduced_embedding: Buffer | number[]
+
+    // Cross-database aliases (recommended)
+    @Column("vector", { length: 1536 })
+    universal_embedding: Buffer | number[]
+
+    @Column("halfvec", { length: 768 })
+    universal_reduced_embedding: Buffer | number[]
+}
+```
+
+By default the client returns vectors as a `Buffer` in `fvecs`/`hvecs` format. To receive a `number[]` instead, set `vectorOutputType` in the `extra` connection option:
+
+```typescript
+new DataSource({
+    type: "sap",
+    // ...
+    extra: { vectorOutputType: "Array" },
+})
+```
+
+Use the appropriate [SAP HANA vector functions](https://help.sap.com/docs/hana-cloud-database/sap-hana-cloud-sap-hana-database-sql-reference-guide/vector-functions) for similarity searches.

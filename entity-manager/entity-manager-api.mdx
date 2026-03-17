@@ -1,0 +1,451 @@
+---
+title: EntityManager API
+description: Complete API reference for TypeORM's EntityManager, including all methods for querying, persisting, and managing entities.
+---
+
+All methods below are available on `dataSource.manager` and on the transactional manager passed to `dataSource.manager.transaction()`.
+
+## Properties
+
+### dataSource
+
+The `DataSource` used by this `EntityManager`.
+
+```typescript
+const dataSource = manager.dataSource
+```
+
+### queryRunner
+
+The query runner used by this `EntityManager`. Only set on transactional instances.
+
+```typescript
+const queryRunner = manager.queryRunner
+```
+
+## Query methods
+
+### query
+
+Executes a raw SQL query. Parameter syntax differs by driver.
+
+```typescript
+const rawData = await manager.query(`SELECT * FROM USERS`)
+
+// MySQL / SQLite
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = ? and age = ?",
+    ["John", 24],
+)
+
+// PostgreSQL / CockroachDB
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = $1 and age = $2",
+    ["John", 24],
+)
+
+// Oracle
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = :1 and age = :2",
+    ["John", 24],
+)
+
+// Spanner
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = @param0 and age = @param1",
+    ["John", 24],
+)
+
+// MSSQL
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = @0 and age = @1",
+    ["John", 24],
+)
+```
+
+### sql
+
+Executes a raw SQL query using a template literal tag.
+
+```typescript
+const rawData =
+    await manager.sql`SELECT * FROM USERS WHERE name = ${"John"} and age = ${24}`
+```
+
+### createQueryBuilder
+
+Creates a `QueryBuilder` for building SQL queries programmatically.
+
+```typescript
+const users = await manager
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+## Entity instantiation
+
+### create
+
+Creates a new entity instance without saving it. Optionally accepts an object with initial property values.
+
+```typescript
+const user = manager.create(User) // same as new User()
+const user = manager.create(User, {
+    id: 1,
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+### merge
+
+Merges multiple plain objects into a single entity instance.
+
+```typescript
+const user = new User()
+manager.merge(User, user, { firstName: "Timber" }, { lastName: "Saw" })
+// equivalent to: user.firstName = "Timber"; user.lastName = "Saw";
+```
+
+### preload
+
+Creates a new entity from a plain object. If the entity already exists in the database (matched by id), it loads the full record and replaces its values with those from the plain object.
+
+```typescript
+const partialUser = {
+    id: 1,
+    firstName: "Rizzrak",
+    profile: { id: 1 },
+}
+const user = await manager.preload(User, partialUser)
+// { id: 1, firstName: "Rizzrak", lastName: "Saw", profile: { id: 1, ... } }
+```
+
+## Persistence methods
+
+### save
+
+Inserts the entity if it does not yet exist, or updates it if it does. All operations run in a single transaction. Undefined properties are skipped; set to `null` explicitly to store NULL.
+
+```typescript
+await manager.save(user)
+await manager.save([category1, category2, category3])
+```
+
+### insert
+
+Inserts a new entity or array of entities directly, without checking for existing records.
+
+```typescript
+await manager.insert(User, {
+    firstName: "Timber",
+    lastName: "Timber",
+})
+
+await manager.insert(User, [
+    { firstName: "Foo", lastName: "Bar" },
+    { firstName: "Rizz", lastName: "Rak" },
+])
+```
+
+### update
+
+Updates entities matching the given id, conditions, or array of condition objects. Only specified fields are changed.
+
+```typescript
+// by primary key
+await manager.update(User, 1, { firstName: "Rizzrak" })
+
+// by condition
+await manager.update(User, { age: 18 }, { category: "ADULT" })
+
+// array of condition objects (OR'd)
+await manager.update(User, [{ status: "expired" }, { flagged: true }], {
+    active: false,
+})
+
+// multiple independent updates
+await manager.update(User, [
+    { criteria: { id: 1 }, data: { firstName: "Rizzrak" } },
+    { criteria: { id: 2 }, data: { firstName: "Karzzir" } },
+])
+```
+
+### updateAll
+
+Updates all entities of the target type without a WHERE clause.
+
+```typescript
+await manager.updateAll(User, { category: "ADULT" })
+// UPDATE user SET category = ADULT
+```
+
+### upsert
+
+Inserts entities unless a conflict is detected on the specified columns, in which case it updates instead. Supported by AuroraDataApi, CockroachDB, MySQL, Postgres, and SQLite.
+
+```typescript
+await manager.upsert(
+    User,
+    [
+        { externalId: "abc123", firstName: "Rizzrak" },
+        { externalId: "bca321", firstName: "Karzzir" },
+    ],
+    ["externalId"],
+)
+```
+
+### remove
+
+Removes a given entity or array of entities in a single transaction.
+
+```typescript
+await manager.remove(user)
+await manager.remove([category1, category2, category3])
+```
+
+### delete
+
+Deletes entities by id, id array, or conditions without requiring a loaded entity instance.
+
+```typescript
+await manager.delete(User, 1)
+await manager.delete(User, [1, 2, 3])
+await manager.delete(User, { firstName: "Timber" })
+
+// array of condition objects (OR'd)
+await manager.delete(User, [{ id: 1 }, { email: "old@example.com" }])
+```
+
+<Warning>
+  Passing an empty object `{}` or `[{}]` throws a `TypeORMError` to prevent accidental full-table deletes.
+</Warning>
+
+### deleteAll
+
+Deletes all entities of the target type without a WHERE clause.
+
+```typescript
+await manager.deleteAll(User)
+// DELETE FROM user
+```
+
+### increment
+
+Increments a numeric column by the given amount for all entities matching the criteria.
+
+```typescript
+await manager.increment(User, { firstName: "Timber" }, "age", 3)
+```
+
+### decrement
+
+Decrements a numeric column by the given amount for all entities matching the criteria.
+
+```typescript
+await manager.decrement(User, { firstName: "Timber" }, "age", 3)
+```
+
+## Find methods
+
+### find
+
+Finds entities matching the given `FindOptions`.
+
+```typescript
+const timbers = await manager.find(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### findBy
+
+Finds entities matching the given `FindOptionsWhere` (shorthand for simple conditions).
+
+```typescript
+const timbers = await manager.findBy(User, { firstName: "Timber" })
+```
+
+### findAndCount
+
+Finds entities matching `FindOptions` and also returns the total count (ignoring pagination).
+
+```typescript
+const [timbers, timbersCount] = await manager.findAndCount(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### findAndCountBy
+
+Finds entities matching `FindOptionsWhere` and also returns the total count.
+
+```typescript
+const [timbers, timbersCount] = await manager.findAndCountBy(User, {
+    firstName: "Timber",
+})
+```
+
+### findOne
+
+Finds the first entity matching the given `FindOptions`. Returns `null` if not found.
+
+```typescript
+const timber = await manager.findOne(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### findOneBy
+
+Finds the first entity matching the given `FindOptionsWhere`. Returns `null` if not found.
+
+```typescript
+const timber = await manager.findOneBy(User, { firstName: "Timber" })
+```
+
+### findOneOrFail
+
+Finds the first entity matching the given `FindOptions`. Throws `EntityNotFoundError` if not found.
+
+```typescript
+const timber = await manager.findOneOrFail(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### findOneByOrFail
+
+Finds the first entity matching the given `FindOptionsWhere`. Throws `EntityNotFoundError` if not found.
+
+```typescript
+const timber = await manager.findOneByOrFail(User, { firstName: "Timber" })
+```
+
+## Count and existence methods
+
+### count
+
+Counts entities matching the given `FindOptions`.
+
+```typescript
+const count = await manager.count(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### countBy
+
+Counts entities matching the given `FindOptionsWhere`.
+
+```typescript
+const count = await manager.countBy(User, { firstName: "Timber" })
+```
+
+### exists
+
+Returns `true` if at least one entity matches the given `FindOptions`.
+
+```typescript
+const exists = await manager.exists(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### existsBy
+
+Returns `true` if at least one entity matches the given `FindOptionsWhere`.
+
+```typescript
+const exists = await manager.existsBy(User, { firstName: "Timber" })
+```
+
+## Identity methods
+
+### hasId
+
+Returns `true` if the entity's primary column property is defined.
+
+```typescript
+if (manager.hasId(user)) {
+    // ...
+}
+```
+
+### getId
+
+Returns the primary column value(s) for the entity. Returns an object with named keys for composite primary keys.
+
+```typescript
+const userId = manager.getId(user) // userId === 1
+```
+
+## Transaction and repository helpers
+
+### transaction
+
+Runs multiple operations in a single database transaction. The callback receives a scoped `EntityManager` that must be used for all queries inside the transaction.
+
+```typescript
+await manager.transaction(async (manager) => {
+    await manager.save(user1)
+    await manager.save(user2)
+})
+```
+
+### getRepository
+
+Returns a `Repository` scoped to the given entity.
+
+```typescript
+const userRepository = manager.getRepository(User)
+```
+
+### getTreeRepository
+
+Returns a `TreeRepository` for a tree entity.
+
+```typescript
+const categoryRepository = manager.getTreeRepository(Category)
+```
+
+### getMongoRepository
+
+Returns a `MongoRepository` for a MongoDB entity.
+
+```typescript
+const userRepository = manager.getMongoRepository(User)
+```
+
+### withRepository
+
+Returns a transaction-aware version of a custom repository. Use this inside `transaction` callbacks.
+
+```typescript
+await dataSource.transaction(async (manager) => {
+    const userRepository = manager.withRepository(UserRepository)
+    await userRepository.findByName("Timber", "Saw")
+})
+```
+
+### clear
+
+Truncates the table for the given entity. Supports cascade on PostgreSQL, CockroachDB, and Oracle only.
+
+```typescript
+await manager.clear(User)
+
+// With cascade (PostgreSQL / CockroachDB / Oracle only)
+await manager.clear(User, { cascade: true })
+```
+
+### release
+
+Releases the query runner. Only needed when the query runner was created and managed manually.
+
+```typescript
+await manager.release()
+```

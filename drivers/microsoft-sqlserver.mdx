@@ -1,0 +1,143 @@
+---
+title: Microsoft SQL Server
+description: Install and configure the SQL Server driver for TypeORM, including Windows authentication, Azure SQL, vector columns, and all connection options.
+---
+
+TypeORM supports Microsoft SQL Server via the `mssql` package, which uses the [tedious](https://tediousjs.github.io/node-mssql/) driver.
+
+## Installation
+
+```bash
+npm install mssql
+```
+
+## Data source configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "mssql",
+    host: "localhost",
+    port: 1433,
+    username: "your_user",
+    password: "your_password",
+    database: "your_database",
+    synchronize: true,
+    entities: ["src/entities/**/*.ts"],
+})
+```
+
+## Data source options
+
+### Connection
+
+| Option | Default | Description |
+|---|---|---|
+| `url` | | Full connection URL. Other options override values from the URL. |
+| `host` | | Database host. |
+| `port` | `1433` | Database port. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `database` | | Database name. |
+| `schema` | `"dbo"` | Default schema. |
+| `domain` | | Connect using Windows domain login. |
+| `connectionTimeout` | `15000` | Connection timeout in ms. |
+| `requestTimeout` | `15000` | Request timeout in ms. |
+| `stream` | `false` | Stream rows instead of buffering the full result set. |
+
+### Pool
+
+| Option | Default | Description |
+|---|---|---|
+| `pool.max` | `10` | Maximum connections in the pool. |
+| `pool.min` | `0` | Minimum connections in the pool. |
+| `pool.acquireTimeoutMillis` | | Max ms an acquire call waits before timing out. |
+| `pool.idleTimeoutMillis` | `30000` | Minimum idle time before a connection is eligible for eviction. |
+| `pool.evictionRunIntervalMillis` | `0` | How often to run eviction checks (0 = disabled). |
+| `pool.errorHandler` | | Function called when the pool emits an `error` event. |
+
+### Options
+
+| Option | Default | Description |
+|---|---|---|
+| `options.encrypt` | `true` | Encrypt the connection (required for Azure). |
+| `options.trustServerCertificate` | `false` | Trust the server certificate without verification. |
+| `options.instanceName` | | Named SQL Server instance. Mutually exclusive with `port`. |
+| `options.enableAnsiNullDefault` | `true` | Set `ANSI_NULL_DFLT_ON ON` so new columns are nullable by default. |
+| `options.isolationLevel` | `READ_COMMITTED` | Transaction isolation level. |
+| `options.connectionIsolationLevel` | `READ_COMMITTED` | Isolation level for out-of-transaction queries. |
+| `options.useUTC` | `false` | Pass time values in UTC. |
+| `options.abortTransactionOnError` | | Automatically roll back transactions on error (`SET XACT_ABORT`). |
+| `options.appName` | `"node-mssql"` | Application name shown in profiling tools. |
+| `options.multiSubnetFailover` | `false` | Connect to all IPs from DNS in parallel for failover. |
+| `options.tdsVersion` | `7_4` | TDS protocol version. |
+
+## Windows authentication
+
+To use Windows/NTLM authentication, use the `authentication` option:
+
+```typescript
+new DataSource({
+    type: "mssql",
+    authentication: {
+        type: "ntlm",
+        options: {
+            domain: "MYDOMAIN",
+            userName: "user",
+            password: "pass",
+        },
+    },
+    host: "localhost",
+    database: "your_database",
+})
+```
+
+<Note>
+  The deprecated `domain` top-level option was removed in TypeORM v1. Use the `authentication` option shown above.
+</Note>
+
+## Column types
+
+`int`, `bigint`, `bit`, `decimal`, `money`, `numeric`, `smallint`, `smallmoney`, `tinyint`, `float`, `real`, `date`, `datetime2`, `datetime`, `datetimeoffset`, `smalldatetime`, `time`, `char`, `varchar`, `text`, `nchar`, `nvarchar`, `ntext`, `binary`, `image`, `varbinary`, `hierarchyid`, `sql_variant`, `timestamp`, `uniqueidentifier`, `xml`, `geometry`, `geography`, `rowversion`, `vector`
+
+## Vector columns
+
+SQL Server supports the `vector` data type for high-dimensional embeddings, useful for semantic search and recommendation systems.
+
+```typescript
+@Entity()
+export class DocumentChunk {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column("varchar")
+    content: string
+
+    @Column("vector", { length: 1998 })
+    embedding: number[]
+}
+```
+
+Use the `VECTOR_DISTANCE` function for similarity search:
+
+```typescript
+const queryEmbedding = [ /* your query vector */ ]
+
+const results = await dataSource.query(
+    `
+    DECLARE @question AS VECTOR (1998) = @0;
+    SELECT TOP (10) dc.*,
+           VECTOR_DISTANCE('cosine', @question, embedding) AS distance
+    FROM document_chunk dc
+    ORDER BY VECTOR_DISTANCE('cosine', @question, embedding)
+    `,
+    [JSON.stringify(queryEmbedding)],
+)
+```
+
+Supported distance metrics: `'cosine'`, `'euclidean'`, `'dot'`.
+
+<Warning>
+  The `halfvec` type is not yet supported as it remains in preview in SQL Server. Specify the vector dimension using the `length` option.
+</Warning>

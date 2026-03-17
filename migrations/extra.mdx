@@ -1,0 +1,79 @@
+---
+title: Extra migration topics
+description: Custom timestamps, transactional migrations, and other advanced options for controlling TypeORM migration behaviour.
+---
+
+## Custom timestamps
+
+By default, TypeORM uses `Date.now()` as the migration timestamp. You can override this with the `-t` (or `--timestamp`) flag when creating or generating a migration:
+
+```bash
+typeorm migration:create src/migrations/my-migration -t 1700000000000
+typeorm migration:generate -d src/data-source.ts src/migrations/my-migration -t 1700000000000
+```
+
+The timestamp must be a non-negative integer. You can obtain one in JavaScript:
+
+```javascript
+Date.now()
+// or
+new Date().getTime()
+```
+
+Use custom timestamps when you need to insert a migration at a specific position in the execution order — for example, when backfilling a migration into a sequence that already exists in production.
+
+## Transaction modes
+
+TypeORM provides three transaction modes for running migrations, configurable at the DataSource level or per command invocation.
+
+### Global transaction mode
+
+Set `migrationsTransactionMode` in your `DataSource`:
+
+```typescript
+export default new DataSource({
+    migrationsTransactionMode: "all", // "all" | "each" | "none"
+})
+```
+
+| Mode | Behaviour |
+|------|-----------|
+| `"all"` | All pending migrations run inside a single transaction. If one fails, everything rolls back. (Default) |
+| `"each"` | Each migration runs in its own transaction. A failure rolls back only that migration. |
+| `"none"` | No automatic transaction wrapping. |
+
+### Overriding per command
+
+Pass `--transaction` (`-t`) to `migration:run` or `migration:revert`:
+
+```bash
+typeorm migration:run -d src/data-source.ts --transaction each
+typeorm migration:run -d src/data-source.ts --transaction none
+```
+
+### Overriding per migration
+
+When `migrationsTransactionMode` is `"each"` or `"none"`, you can opt individual migrations in or out of transactions by setting the `transaction` property on the migration class:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class AddIndex1700000000000 implements MigrationInterface {
+    // Run outside a transaction so CONCURRENTLY is allowed
+    transaction = false
+
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `CREATE INDEX CONCURRENTLY post_names_idx ON post(name)`,
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`DROP INDEX CONCURRENTLY post_names_idx`)
+    }
+}
+```
+
+<Note>
+Setting `transaction = false` on a migration has no effect when `migrationsTransactionMode` is `"all"`.
+</Note>

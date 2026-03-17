@@ -1,0 +1,253 @@
+---
+title: MongoDB
+description: Install and configure the MongoDB driver for TypeORM, including entity definitions, subdocuments, MongoRepository, MongoEntityManager, and MongoDB-specific queries.
+---
+
+TypeORM provides basic MongoDB support using the MongoDB Node.js driver **v7 or later**. Most TypeORM features are designed for relational databases; this page covers MongoDB-specific functionality.
+
+## Installation
+
+```bash
+npm install mongodb
+```
+
+## Data source configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+const myDataSource = new DataSource({
+    type: "mongodb",
+    host: "localhost",
+    port: 27017,
+    database: "test",
+})
+```
+
+## Data source options
+
+| Option | Default | Description |
+|---|---|---|
+| `host` | | Database host. |
+| `port` | `27017` | Database port. |
+| `database` | | Database name. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `url` | | Full connection URL. Other options override values from the URL. |
+| `appName` | | Application name logged by MongoDB. |
+| `authMechanism` | | Authentication mechanism. |
+| `authSource` | | Database associated with the user's credentials. |
+| `connectTimeoutMS` | `30000` | Connection attempt timeout in ms. |
+| `socketTimeoutMS` | `360000` | Send/receive socket timeout in ms. |
+| `poolSize` | | Maximum connections (mapped to `maxPoolSize`). |
+| `minPoolSize` | | Minimum connections in the pool. |
+| `replicaSet` | | Replica set name. |
+| `tls` | `false` | Enable TLS/SSL. |
+| `tlsCAFile` | | Path to the CA certificate file. |
+| `tlsCertificateKeyFile` | | Path to the client certificate and key file. |
+| `tlsCertificateKeyFilePassword` | | Password for the certificate key file. |
+| `tlsAllowInvalidCertificates` | `false` | Bypass certificate validation. |
+| `readPreference` | | Read preference (`PRIMARY`, `SECONDARY`, `NEAREST`, etc.). |
+| `writeConcern` | | Write concern configuration. |
+| `retryWrites` | | Enable retryable writes. |
+| `directConnection` | | Force single topology. |
+
+Additional options can be passed in the `extra` object.
+
+## Defining entities
+
+Use `@ObjectIdColumn` instead of `@PrimaryColumn` or `@PrimaryGeneratedColumn`:
+
+```typescript
+import { ObjectId } from "mongodb"
+import { Entity, ObjectIdColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @ObjectIdColumn()
+    _id: ObjectId
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+## Subdocuments (embedded documents)
+
+MongoDB stores nested objects natively. Define embedded document classes and reference them in your entity:
+
+```typescript
+import { Column } from "typeorm"
+
+export class Profile {
+    @Column()
+    about: string
+
+    @Column()
+    education: string
+
+    @Column()
+    career: string
+}
+
+export class Photo {
+    @Column()
+    url: string
+
+    @Column()
+    description: string
+
+    @Column()
+    size: number
+}
+```
+
+```typescript
+import { Entity, ObjectId, ObjectIdColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @ObjectIdColumn()
+    id: ObjectId
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column((type) => Profile)
+    profile: Profile
+
+    @Column((type) => Photo)
+    photos: Photo[]
+}
+```
+
+Saving an entity with nested documents:
+
+```typescript
+const user = new User()
+user.firstName = "Timber"
+user.lastName = "Saw"
+user.profile = new Profile()
+user.profile.about = "About Trees and Me"
+user.profile.education = "Tree School"
+user.profile.career = "Lumberjack"
+user.photos = [
+    new Photo("me-and-trees.jpg", "Me and Trees", 100),
+    new Photo("me-and-chakram.jpg", "Me and Chakram", 200),
+]
+
+await myDataSource.manager.save(user)
+```
+
+## MongoEntityManager and MongoRepository
+
+Access MongoDB-specific APIs through `MongoEntityManager` and `MongoRepository`:
+
+```typescript
+// Via MongoEntityManager
+const timber = await myDataSource.manager.findOneBy(User, {
+    firstName: "Timber",
+    lastName: "Saw",
+})
+
+// Via MongoRepository
+const timber = await myDataSource.getMongoRepository(User).findOneBy({
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+### MongoDB query operators
+
+```typescript
+// Equal
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { firstName: { $eq: "Timber" } },
+})
+
+// Less than
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { age: { $lt: 60 } },
+})
+
+// In
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { firstName: { $in: ["Timber", "Zhang"] } },
+})
+
+// Not in
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { firstName: { $not: { $in: ["Timber", "Zhang"] } } },
+})
+
+// Or
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { $or: [{ firstName: "Timber" }, { firstName: "Zhang" }] },
+})
+
+// Subdocument field
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { "profile.education": { $eq: "Tree School" } },
+})
+
+// Array of subdocuments
+const users = await myDataSource.getMongoRepository(User).find({
+    where: { "photos.size": { $lt: 500 } },
+})
+```
+
+## MongoDB-specific methods
+
+`MongoEntityManager` and `MongoRepository` expose additional methods not available in the standard RDBMS API:
+
+<AccordionGroup>
+  <Accordion title="Cursors">
+    - `createCursor` — Create a cursor to iterate over query results.
+    - `createEntityCursor` — Same as `createCursor`, but transforms results into entity model instances.
+  </Accordion>
+  <Accordion title="Aggregation and bulk operations">
+    - `aggregate` — Run an aggregation pipeline against the collection.
+    - `bulkWrite` — Perform a bulk write without a fluent API.
+    - `initializeOrderedBulkOp` — Ordered bulk write; operations execute serially.
+    - `initializeUnorderedBulkOp` — Unordered bulk write; operations execute in any order.
+  </Accordion>
+  <Accordion title="Single-document operations">
+    - `insertOne` — Insert a single document.
+    - `insertMany` — Insert multiple documents.
+    - `deleteOne` — Delete a single document.
+    - `deleteMany` — Delete multiple documents.
+    - `updateOne` — Update a single document.
+    - `updateMany` — Update multiple documents.
+    - `replaceOne` — Replace a document.
+    - `findOneAndDelete` — Atomically find and delete a document.
+    - `findOneAndReplace` — Atomically find and replace a document.
+    - `findOneAndUpdate` — Atomically find and update a document.
+  </Accordion>
+  <Accordion title="Index management">
+    - `createCollectionIndex` — Create an index on the collection.
+    - `createCollectionIndexes` — Create multiple indexes.
+    - `dropCollectionIndex` — Drop an index.
+    - `dropCollectionIndexes` — Drop all indexes.
+    - `collectionIndexes` — List all indexes.
+    - `collectionIndexExists` — Check if an index exists.
+    - `collectionIndexInformation` — Get index info.
+    - `listCollectionIndexes` — Get all index information.
+    - `reIndex` — Rebuild all indexes (blocking).
+  </Accordion>
+  <Accordion title="Collection utilities">
+    - `count` / `countDocuments` — Count matching documents.
+    - `distinct` — List distinct values for a key.
+    - `isCapped` — Return whether the collection is capped.
+    - `rename` — Rename the collection.
+    - `parallelCollectionScan` — Return multiple cursors for parallel reading.
+    - `geoNear` — Run a `geoNear` command.
+    - `geoHaystackSearch` — Run a geo haystack search.
+    - `group` — Run a `group` command.
+  </Accordion>
+</AccordionGroup>

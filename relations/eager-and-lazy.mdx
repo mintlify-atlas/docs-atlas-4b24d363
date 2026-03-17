@@ -1,0 +1,147 @@
+---
+title: Eager and lazy relations
+description: Control how TypeORM loads related entities — automatically with eager loading or on-demand using lazy loading with Promise properties.
+---
+
+## Eager loading
+
+Eager relations are loaded automatically every time you load entities using `find*` methods. You do not need to specify them in `FindOptions`.
+
+### Configuring eager loading
+
+Set `eager: true` in the relation options:
+
+```typescript
+import {
+    Entity,
+    PrimaryGeneratedColumn,
+    Column,
+    ManyToMany,
+    JoinTable,
+} from "typeorm"
+import { Category } from "./Category"
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+
+    @ManyToMany((type) => Category, (category) => category.questions, {
+        eager: true,
+    })
+    @JoinTable()
+    categories: Category[]
+}
+```
+
+### Using eager relations
+
+```typescript
+const questionRepository = dataSource.getRepository(Question)
+
+// categories are loaded automatically
+const questions = await questionRepository.find()
+```
+
+<Warning>
+Eager loading only works with `find*` methods. When using `QueryBuilder`, eager loading is disabled — you must use `leftJoinAndSelect` to load the relation.
+
+Also, `eager: true` can only be set on **one** side of a relation. Setting it on both sides is not allowed.
+</Warning>
+
+## Lazy loading
+
+Lazy relations are not loaded until you access the property. The relation property must be typed as `Promise<T>`, and accessing it returns a promise.
+
+### Configuring lazy loading
+
+Declare the relation property as `Promise<T>`:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, ManyToMany } from "typeorm"
+import { Question } from "./Question"
+
+@Entity()
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @ManyToMany((type) => Question, (question) => question.categories)
+    questions: Promise<Question[]>
+}
+```
+
+```typescript
+import {
+    Entity,
+    PrimaryGeneratedColumn,
+    Column,
+    ManyToMany,
+    JoinTable,
+} from "typeorm"
+import { Category } from "./Category"
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+
+    @ManyToMany((type) => Category, (category) => category.questions)
+    @JoinTable()
+    categories: Promise<Category[]>
+}
+```
+
+### Saving lazy relations
+
+Wrap the value in `Promise.resolve`:
+
+```typescript
+const category1 = new Category()
+category1.name = "animals"
+await dataSource.manager.save(category1)
+
+const category2 = new Category()
+category2.name = "zoo"
+await dataSource.manager.save(category2)
+
+const question = new Question()
+question.categories = Promise.resolve([category1, category2])
+await dataSource.manager.save(question)
+```
+
+### Loading lazy relations
+
+```typescript
+const [question] = await dataSource.getRepository(Question).find()
+const categories = await question.categories
+// categories now contains the loaded Category objects
+```
+
+<Note>
+Lazy loading in TypeORM works differently from lazy loading in languages like Java or PHP. Because JavaScript is asynchronous, lazy-loaded relations return a `Promise`. This is an experimental, non-standard technique — consider using explicit `relations` options or `QueryBuilder` joins as a more predictable alternative.
+</Note>
+
+## Comparison
+
+| | Eager | Lazy |
+|--|-------|------|
+| When loaded | Automatically on every `find*` call | When the `Promise` property is `await`ed |
+| Configuration | `eager: true` in relation options | Declare property as `Promise<T>` |
+| Works with `QueryBuilder` | No — use `leftJoinAndSelect` | Yes — but still requires awaiting the property |
+| Can be on both sides | No | Yes |

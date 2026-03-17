@@ -1,0 +1,191 @@
+---
+title: Quickstart
+description: Create a TypeORM project from scratch and run your first database operations.
+---
+
+The fastest way to get started with TypeORM is the `typeorm init` CLI command. It scaffolds a complete project with a `DataSource`, a sample entity, and a working `index.ts`.
+
+<Note>
+  The CLI quickstart is for Node.js applications. For browser, Ionic, React Native, or other platforms, start from the [Installation](/getting-started/installation) page and configure TypeORM manually.
+</Note>
+
+<Steps>
+
+<Step title="Scaffold a new project">
+
+Run the following command, replacing `MyProject` with your project name and `postgres` with your database of choice.
+
+```bash
+npx typeorm init --name MyProject --database postgres
+```
+
+Supported `--database` values: `mysql`, `mariadb`, `postgres`, `cockroachdb`, `sqlite`, `mssql`, `sap`, `spanner`, `oracle`, `mongodb`, `cordova`, `react-native`, `expo`, `nativescript`.
+
+Additional flags:
+- `--module esm` — generates an ESM project
+- `--express` — adds Express.js to the project
+- `--docker` — generates a `docker-compose.yml` file
+
+This creates the following structure:
+
+```text
+MyProject
+├── src
+│   ├── entities
+│   │   └── User.ts       // sample entity
+│   ├── migrations        // migration files go here
+│   ├── data-source.ts    // DataSource configuration
+│   └── index.ts          // application entry point
+├── .gitignore
+├── package.json
+├── README.md
+└── tsconfig.json
+```
+
+</Step>
+
+<Step title="Install dependencies">
+
+```bash
+cd MyProject
+npm install
+```
+
+Also install the database driver for your chosen database. See [Installation](/getting-started/installation#install-a-database-driver) for the full list of driver packages.
+
+```bash
+# Example for PostgreSQL
+npm install pg
+```
+
+</Step>
+
+<Step title="Configure the DataSource">
+
+Open `src/data-source.ts` and update the connection settings for your environment:
+
+```typescript
+import "reflect-metadata"
+import { DataSource } from "typeorm"
+import { User } from "./entities/User"
+
+export const AppDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "test",
+    password: "test",
+    database: "test",
+    synchronize: true,
+    logging: true,
+    entities: [User],
+    subscribers: [],
+    migrations: [],
+})
+```
+
+<Warning>
+  `synchronize: true` automatically alters your database schema on every application start to match your entities. Never use this in production — you risk losing data. Use [migrations](/data-source/api#runmigrations) in production instead.
+</Warning>
+
+The `entities` array lists every entity class that TypeORM should manage. When you add new entities, register them here (or use a glob pattern like `[__dirname + "/entities/**/*{.js,.ts}"]`).
+
+</Step>
+
+<Step title="Define your first entity">
+
+The scaffolded `src/entities/User.ts` looks like this:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    age: number
+}
+```
+
+- `@Entity()` marks the class as a database table.
+- `@PrimaryGeneratedColumn()` creates an auto-incrementing primary key.
+- `@Column()` maps a class property to a table column. TypeORM infers the column type from the TypeScript type (`number` → `integer`, `string` → `varchar`, `boolean` → `bool`).
+
+</Step>
+
+<Step title="Initialize the DataSource and run CRUD">
+
+Open `src/index.ts`. The scaffolded file initializes the `DataSource` and then performs a simple insert:
+
+```typescript
+import { AppDataSource } from "./data-source"
+import { User } from "./entities/User"
+
+AppDataSource.initialize()
+    .then(async () => {
+        console.log("Data Source initialized")
+
+        // --- INSERT ---
+        const user = new User()
+        user.firstName = "Timber"
+        user.lastName = "Saw"
+        user.age = 25
+        await AppDataSource.manager.save(user)
+        console.log("Saved user with id:", user.id)
+
+        // --- READ ALL ---
+        const allUsers = await AppDataSource.manager.find(User)
+        console.log("All users:", allUsers)
+
+        // --- READ ONE ---
+        const userRepository = AppDataSource.getRepository(User)
+        const timber = await userRepository.findOneBy({
+            firstName: "Timber",
+            lastName: "Saw",
+        })
+        console.log("Found user:", timber)
+
+        // --- UPDATE ---
+        timber.age = 26
+        await userRepository.save(timber)
+        console.log("Updated age:", timber.age)
+
+        // --- DELETE ---
+        await userRepository.remove(timber)
+        console.log("User removed")
+    })
+    .catch((error) => console.error(error))
+```
+
+</Step>
+
+<Step title="Start the application">
+
+```bash
+npm start
+```
+
+TypeORM connects to the database, creates the `user` table (because `synchronize: true`), and executes the operations logged to the console.
+
+</Step>
+
+</Steps>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="DataSource" icon="database" href="/data-source/overview">
+    Learn how to configure and manage database connections.
+  </Card>
+  <Card title="DataSource options" icon="sliders" href="/data-source/options">
+    Explore the full set of configuration options.
+  </Card>
+</Columns>

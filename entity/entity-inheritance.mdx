@@ -1,0 +1,194 @@
+---
+title: Entity inheritance
+description: Reduce duplication across entities using concrete table inheritance or single table inheritance with @TableInheritance and @ChildEntity.
+---
+
+## Concrete table inheritance
+
+Concrete table inheritance lets you extract shared columns into an abstract base class. Each child entity gets its own table containing both the inherited and its own columns.
+
+### Without inheritance
+
+Consider `Photo`, `Question`, and `Post` — each repeating `id`, `title`, and `description`:
+
+<CodeGroup>
+
+```typescript Photo.ts
+@Entity()
+export class Photo {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+
+    @Column()
+    size: string
+}
+```
+
+```typescript Question.ts
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+
+    @Column()
+    answersCount: number
+}
+```
+
+```typescript Post.ts
+@Entity()
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+
+    @Column()
+    viewCount: number
+}
+```
+
+</CodeGroup>
+
+### With a base class
+
+Extract the shared columns into an `abstract` class. The base class does **not** use `@Entity()`.
+
+```typescript
+export abstract class Content {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+}
+```
+
+Each entity extends the base class and only declares its unique columns:
+
+<CodeGroup>
+
+```typescript Photo.ts
+@Entity()
+export class Photo extends Content {
+    @Column()
+    size: string
+}
+```
+
+```typescript Question.ts
+@Entity()
+export class Question extends Content {
+    @Column()
+    answersCount: number
+}
+```
+
+```typescript Post.ts
+@Entity()
+export class Post extends Content {
+    @Column()
+    viewCount: number
+}
+```
+
+</CodeGroup>
+
+This creates three separate tables — `photo`, `question`, and `post` — each containing all inherited columns plus their own.
+
+<Tip>
+All columns, relations, and embeds from parent entities are inherited and created in the final entity tables. A parent can itself extend another entity.
+</Tip>
+
+## Single table inheritance
+
+Single table inheritance stores multiple entity types in a single table. A discriminator column tracks which type each row belongs to.
+
+<Steps>
+  <Step title="Annotate the parent entity">
+    Add `@TableInheritance` to the parent and specify the discriminator column:
+
+    ```typescript
+    import { Entity, TableInheritance, PrimaryGeneratedColumn, Column } from "typeorm"
+
+    @Entity()
+    @TableInheritance({ column: { type: "varchar", name: "type" } })
+    export class Content {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        title: string
+
+        @Column()
+        description: string
+    }
+    ```
+  </Step>
+
+  <Step title="Define child entities with @ChildEntity">
+    Each child uses `@ChildEntity()` instead of `@Entity()`:
+
+    <CodeGroup>
+
+    ```typescript Photo.ts
+    import { ChildEntity, Column } from "typeorm"
+    import { Content } from "./Content"
+
+    @ChildEntity()
+    export class Photo extends Content {
+        @Column()
+        size: string
+    }
+    ```
+
+    ```typescript Question.ts
+    import { ChildEntity, Column } from "typeorm"
+    import { Content } from "./Content"
+
+    @ChildEntity()
+    export class Question extends Content {
+        @Column()
+        answersCount: number
+    }
+    ```
+
+    ```typescript Post.ts
+    import { ChildEntity, Column } from "typeorm"
+    import { Content } from "./Content"
+
+    @ChildEntity()
+    export class Post extends Content {
+        @Column()
+        viewCount: number
+    }
+    ```
+
+    </CodeGroup>
+  </Step>
+</Steps>
+
+This creates a single table called `content`. All photos, questions, and posts are saved into this table, with the `type` column indicating which class each row belongs to.
+
+<Note>
+For an alternative approach using composition instead of inheritance, see [Embedded entities](/entity/embedded-entities).
+</Note>

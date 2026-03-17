@@ -1,0 +1,356 @@
+---
+title: DataSource API
+description: Complete API reference for the TypeORM DataSource class, including properties, lifecycle methods, query execution, schema management, and migration methods.
+---
+
+A `DataSource` represents a pre-defined connection configuration to a specific database. You can have multiple data sources connected to multiple databases in your application.
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "root",
+    password: "password",
+    database: "mydb",
+    entities: [User],
+    synchronize: true,
+})
+
+await dataSource.initialize()
+```
+
+## Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `options` | `DataSourceOptions` | The options this `DataSource` was created with. |
+| `isInitialized` | `boolean` | `true` after `initialize()` completes successfully. |
+| `driver` | `Driver` | The database driver used by this data source. |
+| `manager` | `EntityManager` | The `EntityManager` for this data source. |
+| `namingStrategy` | `NamingStrategyInterface` | The naming strategy used to generate column and table names. |
+| `metadataTableName` | `string` | The name of the TypeORM metadata table. Defaults to `typeorm_metadata`. |
+| `logger` | `Logger` | The logger used for ORM events. |
+| `migrations` | `MigrationInterface[]` | Migration instances registered for this data source. |
+| `subscribers` | `EntitySubscriberInterface<any>[]` | Event subscriber instances registered for this data source. |
+| `entityMetadatas` | `EntityMetadata[]` | Metadata for all registered entities. |
+| `queryResultCache` | `QueryResultCache \| undefined` | Query result cache if caching is enabled. |
+| `relationLoader` | `RelationLoader` | Used to load relations and handle lazy loading. |
+
+## Accessor properties
+
+### `mongoManager`
+
+```typescript
+get mongoManager(): MongoEntityManager
+```
+
+Returns the MongoDB-specific entity manager. Only available for MongoDB connections.
+
+### `sqljsManager`
+
+```typescript
+get sqljsManager(): SqljsEntityManager
+```
+
+Returns the sql.js-specific entity manager. Only available for sql.js connections.
+
+## Lifecycle methods
+
+### `initialize()`
+
+```typescript
+initialize(): Promise<this>
+```
+
+Establishes the database connection (or sets up a connection pool). Call this once on application startup.
+
+If `dropSchema` is set in options, the schema is dropped first. If `migrationsRun` is set, pending migrations are run. If `synchronize` is set, the schema is synchronized.
+
+```typescript
+await dataSource.initialize()
+```
+
+### `destroy()`
+
+```typescript
+destroy(): Promise<void>
+```
+
+Closes the database connection. After calling `destroy()`, you cannot use repositories or run queries until the data source is initialized again.
+
+```typescript
+await dataSource.destroy()
+```
+
+### `setOptions()`
+
+```typescript
+setOptions(options: Partial<DataSourceOptions>): this
+```
+
+Updates the current data source options. Returns `this` for chaining.
+
+```typescript
+dataSource.setOptions({
+    synchronize: false,
+    logging: ["query", "error"],
+})
+```
+
+## Schema management
+
+### `synchronize()`
+
+```typescript
+synchronize(dropBeforeSync?: boolean): Promise<void>
+```
+
+Synchronizes the database schema with all registered entities. Requires an initialized connection.
+
+If `dropBeforeSync` is `true`, the database is dropped before synchronizing.
+
+```typescript
+await dataSource.synchronize()
+```
+
+### `dropDatabase()`
+
+```typescript
+dropDatabase(): Promise<void>
+```
+
+Drops the entire database and all its data.
+
+<Warning>This method is destructive. Do not use it in production unless you understand the consequences.</Warning>
+
+## Migration methods
+
+### `runMigrations()`
+
+```typescript
+runMigrations(options?: {
+    transaction?: "all" | "none" | "each"
+    fake?: boolean
+}): Promise<Migration[]>
+```
+
+Runs all pending migrations. Returns the list of successfully executed migrations.
+
+| Option | Description |
+|--------|-------------|
+| `transaction` | Transaction mode: `"all"` (one transaction for all migrations), `"none"` (no transactions), or `"each"` (one transaction per migration). Defaults to `"all"`. |
+| `fake` | If `true`, marks migrations as run without executing them. |
+
+```typescript
+const migrations = await dataSource.runMigrations({ transaction: "each" })
+```
+
+### `undoLastMigration()`
+
+```typescript
+undoLastMigration(options?: {
+    transaction?: "all" | "none" | "each"
+    fake?: boolean
+}): Promise<void>
+```
+
+Reverts the last executed migration.
+
+### `showMigrations()`
+
+```typescript
+showMigrations(): Promise<boolean>
+```
+
+Lists all migrations and whether they have been run. Returns `true` if there are pending migrations.
+
+## Entity metadata
+
+### `hasMetadata()`
+
+```typescript
+hasMetadata(target: EntityTarget<any>): boolean
+```
+
+Returns `true` if entity metadata exists for the given class, target name, or table name.
+
+### `getMetadata()`
+
+```typescript
+getMetadata(target: EntityTarget<any>): EntityMetadata
+```
+
+Returns entity metadata for the given class or schema name. Throws if not found.
+
+## Repositories
+
+### `getRepository()`
+
+```typescript
+getRepository<Entity extends ObjectLiteral>(
+    target: EntityTarget<Entity>,
+): Repository<Entity>
+```
+
+Returns a `Repository` for the given entity.
+
+```typescript
+const userRepo = dataSource.getRepository(User)
+```
+
+### `getTreeRepository()`
+
+```typescript
+getTreeRepository<Entity extends ObjectLiteral>(
+    target: EntityTarget<Entity>,
+): TreeRepository<Entity>
+```
+
+Returns a `TreeRepository` for the given entity. The entity must be decorated with `@Tree`.
+
+### `getMongoRepository()`
+
+```typescript
+getMongoRepository<Entity extends ObjectLiteral>(
+    target: EntityTarget<Entity>,
+): MongoRepository<Entity>
+```
+
+Returns a MongoDB-specific repository. Only available for MongoDB connections.
+
+## Query execution
+
+### `query()`
+
+```typescript
+query<T = any>(
+    query: string,
+    parameters?: any[],
+    queryRunner?: QueryRunner,
+): Promise<T>
+```
+
+Executes a raw SQL query and returns the raw database result.
+
+```typescript
+const result = await dataSource.query(
+    "SELECT * FROM users WHERE age > $1",
+    [18],
+)
+```
+
+### `sql()`
+
+```typescript
+sql<T = any>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T>
+```
+
+Tagged template function for raw SQL queries. Template expressions are automatically parameterized.
+
+```typescript
+const users = await dataSource.sql`SELECT * FROM users WHERE id = ${id}`
+```
+
+<Note>Only supported by relational databases. MongoDB is not supported.</Note>
+
+### `transaction()`
+
+```typescript
+transaction<T>(
+    runInTransaction: (entityManager: EntityManager) => Promise<T>,
+): Promise<T>
+
+transaction<T>(
+    isolationLevel: IsolationLevel,
+    runInTransaction: (entityManager: EntityManager) => Promise<T>,
+): Promise<T>
+```
+
+Wraps a function in a database transaction. All operations inside must use the provided `EntityManager`.
+
+```typescript
+await dataSource.transaction(async (manager) => {
+    await manager.save(user)
+    await manager.save(profile)
+})
+```
+
+You can optionally specify an isolation level:
+
+```typescript
+await dataSource.transaction("SERIALIZABLE", async (manager) => {
+    // ...
+})
+```
+
+## Query builder
+
+### `createQueryBuilder()`
+
+```typescript
+createQueryBuilder<Entity extends ObjectLiteral>(
+    entityClass: EntityTarget<Entity>,
+    alias: string,
+    queryRunner?: QueryRunner,
+): SelectQueryBuilder<Entity>
+
+createQueryBuilder(queryRunner?: QueryRunner): SelectQueryBuilder<any>
+```
+
+Creates a new `SelectQueryBuilder`. Pass an entity class and alias to start from a specific table, or call with no arguments to build a free-form query.
+
+```typescript
+const users = await dataSource
+    .createQueryBuilder(User, "user")
+    .where("user.age > :age", { age: 18 })
+    .getMany()
+```
+
+## Query runner
+
+### `createQueryRunner()`
+
+```typescript
+createQueryRunner(mode?: ReplicationMode): QueryRunner
+```
+
+Creates a `QueryRunner` for manual connection and transaction management. `mode` defaults to `"master"`. Use `"slave"` for read-only queries against replica databases.
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+try {
+    await queryRunner.startTransaction()
+    await queryRunner.manager.save(user)
+    await queryRunner.commitTransaction()
+} catch (err) {
+    await queryRunner.rollbackTransaction()
+} finally {
+    await queryRunner.release()
+}
+```
+
+## Entity manager
+
+### `createEntityManager()`
+
+```typescript
+createEntityManager(queryRunner?: QueryRunner): EntityManager
+```
+
+Creates an `EntityManager` for this data source, optionally scoped to a specific `QueryRunner`.
+
+## Many-to-many helpers
+
+### `getManyToManyMetadata()`
+
+```typescript
+getManyToManyMetadata(
+    entityTarget: EntityTarget<any>,
+    relationPropertyPath: string,
+): EntityMetadata | undefined
+```
+
+Returns the entity metadata for a many-to-many junction table.

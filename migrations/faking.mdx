@@ -1,0 +1,69 @@
+---
+title: Faking migrations
+description: Use the --fake flag to mark migrations as executed without running their SQL. Useful when schema changes were applied manually or by another tool.
+---
+
+Sometimes your database schema is already correct but the migrations table does not reflect that. The `--fake` flag lets you update the migrations table without executing any SQL.
+
+## When to use faking
+
+- A migration was applied manually (e.g. by a DBA) and you want to record it.
+- Another tool ran schema changes that match your migration file.
+- You are migrating from `synchronize: true` to migrations and need to establish a baseline.
+
+## Faking a run
+
+```bash
+typeorm migration:run -d path-to-datasource-config --fake
+```
+
+This marks all pending migrations as executed in the migrations table **without** calling their `up` methods.
+
+## Faking a revert
+
+```bash
+typeorm migration:revert -d path-to-datasource-config --fake
+```
+
+This removes the last migration from the migrations table **without** calling its `down` method.
+
+<Warning>
+Faking is a manual override. Only use it when you are certain the database schema already matches the migration being faked. A mismatch will cause subsequent migrations to fail or produce incorrect results.
+</Warning>
+
+## Transaction mode flags
+
+You can also control transaction mode per `migration:run` invocation via the `--transaction` (`-t`) flag, independently of your DataSource `migrationsTransactionMode`:
+
+| Flag | Behaviour |
+|------|-----------|
+| `--transaction all` | Wrap all migrations in a single transaction (default). |
+| `--transaction each` | Wrap each migration individually. |
+| `--transaction none` | No transaction wrapping. |
+
+## Per-migration transaction override
+
+When `migrationsTransactionMode` is `"each"` or `"none"`, individual migrations can override the transaction behaviour using the `transaction` property:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class AddIndex1700000000000 implements MigrationInterface {
+    // Disable transactions for this migration so CONCURRENTLY works
+    transaction = false
+
+    public async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `CREATE INDEX CONCURRENTLY post_names_idx ON post(name)`,
+        )
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`DROP INDEX CONCURRENTLY post_names_idx`)
+    }
+}
+```
+
+<Note>
+The `transaction` property on `MigrationInterface` has no effect when `migrationsTransactionMode` is `"all"`.
+</Note>

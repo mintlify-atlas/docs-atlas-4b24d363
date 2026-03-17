@@ -1,0 +1,119 @@
+---
+title: MySQL / MariaDB
+description: Install and configure the MySQL and MariaDB driver for TypeORM, including Aurora MySQL support and MySQL-specific column types.
+---
+
+TypeORM supports MySQL, MariaDB, and Amazon Aurora MySQL through the `mysql2` package.
+
+## Installation
+
+```bash
+npm install mysql2
+```
+
+<Warning>
+  The old `mysql` package is no longer supported. Use `mysql2` exclusively.
+</Warning>
+
+## Data source configuration
+
+Use data source type `mysql`, `mariadb`, or `aurora-mysql`:
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "your_user",
+    password: "your_password",
+    database: "your_database",
+    synchronize: true,
+    entities: ["src/entities/**/*.ts"],
+})
+```
+
+## Data source options
+
+| Option | Default | Description |
+|---|---|---|
+| `url` | | Full connection URL. Other options override values from the URL. |
+| `host` | | Database host. |
+| `port` | `3306` | Database port. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `database` | | Database name. |
+| `socketPath` | | Unix socket path. |
+| `poolSize` | | Maximum number of connections per pool. |
+| `charset` / `collation` | | Connection character set and collation. |
+| `timezone` | `"local"` | MySQL server timezone. Accepts `"local"`, `"Z"`, or `"+HH:MM"` / `"-HH:MM"`. |
+| `connectTimeout` | `10000` | Timeout in ms for the initial connection. |
+| `acquireTimeout` | `10000` | TCP connection timeout in ms. |
+| `insecureAuth` | `false` | Allow old (insecure) authentication. |
+| `supportBigNumbers` | `true` | Enable handling of `BIGINT` and `DECIMAL` columns. |
+| `bigNumberStrings` | `true` | Return big numbers as strings. Requires `supportBigNumbers: true`. |
+| `dateStrings` | `false` | Return date types as strings instead of JavaScript `Date` objects. |
+| `multipleStatements` | `false` | Allow multiple statements per query. |
+| `legacySpatialSupport` | `false` | Use legacy `GeomFromText`/`AsText` instead of standard `ST_*` functions. |
+| `ssl` | | SSL parameters object or profile name. |
+| `enableQueryTimeout` | | Use `maxQueryExecutionTime` as a hard query timeout. |
+
+Additional options can be passed in the `extra` object and are forwarded to `mysql2`.
+
+## Column types
+
+`bit`, `int`, `integer`, `tinyint`, `smallint`, `mediumint`, `bigint`, `float`, `double`, `double precision`, `dec`, `decimal`, `numeric`, `fixed`, `bool`, `boolean`, `date`, `datetime`, `timestamp`, `time`, `year`, `char`, `nchar`, `national char`, `varchar`, `nvarchar`, `national varchar`, `text`, `tinytext`, `mediumtext`, `blob`, `longtext`, `tinyblob`, `mediumblob`, `longblob`, `enum`, `set`, `json`, `binary`, `varbinary`, `geometry`, `point`, `linestring`, `polygon`, `multipoint`, `multilinestring`, `multipolygon`, `geometrycollection`, `uuid`, `inet4`, `inet6`
+
+<Note>
+  `uuid`, `inet4`, and `inet6` are only available in MariaDB, from the versions that introduced them.
+</Note>
+
+## Set column type
+
+<Tabs>
+  <Tab title="TypeScript enum">
+    ```typescript
+    export enum UserRole {
+        ADMIN = "admin",
+        EDITOR = "editor",
+        GHOST = "ghost",
+    }
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column({
+            type: "set",
+            enum: UserRole,
+            default: [UserRole.GHOST, UserRole.EDITOR],
+        })
+        roles: UserRole[]
+    }
+    ```
+  </Tab>
+  <Tab title="String array">
+    ```typescript
+    export type UserRoleType = "admin" | "editor" | "ghost"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column({
+            type: "set",
+            enum: ["admin", "editor", "ghost"],
+            default: ["ghost", "editor"],
+        })
+        roles: UserRoleType[]
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Vector types
+
+MySQL supports the `VECTOR` type since version 9.0. MariaDB supports vectors since version 11.7. Use the `vector` column type for storing high-dimensional embeddings.

@@ -1,0 +1,140 @@
+---
+title: CLI overview
+description: How to install and use the TypeORM CLI, including available executables, the --dataSource flag, and configuration loading.
+---
+
+The TypeORM CLI lets you manage your database schema and migrations from the command line.
+
+## Installation
+
+TypeORM ships with a CLI. No separate package install is required — the CLI is included when you install `typeorm`.
+
+```bash
+npm install typeorm --save
+```
+
+You can also install TypeORM globally to use the `typeorm` binary directly:
+
+```bash
+npm install typeorm -g
+```
+
+## Available executables
+
+TypeORM provides three CLI executables depending on how your project is configured.
+
+<Tabs>
+  <Tab title="Compiled JS (typeorm)">
+    Use `typeorm` when you compile TypeScript to JavaScript first and run the compiled output.
+
+    ```bash
+    npx typeorm <command>
+    ```
+
+    Or, if installed globally:
+
+    ```bash
+    typeorm <command>
+    ```
+  </Tab>
+  <Tab title="CommonJS with ts-node">
+    Use `typeorm-ts-node-commonjs` when your project uses CommonJS modules and you want to run TypeScript directly without compiling first.
+
+    ```bash
+    npx typeorm-ts-node-commonjs <command>
+    ```
+
+    This is the recommended approach for most TypeScript projects. Your `package.json` scripts often alias this:
+
+    ```json
+    {
+      "scripts": {
+        "typeorm": "typeorm-ts-node-commonjs"
+      }
+    }
+    ```
+
+    Then run:
+
+    ```bash
+    npm run typeorm -- <command>
+    ```
+  </Tab>
+  <Tab title="ESM with ts-node">
+    Use `typeorm-ts-node-esm` when your project uses ES modules (`"type": "module"` in `package.json`).
+
+    ```bash
+    npx typeorm-ts-node-esm <command>
+    ```
+
+    Your `package.json` scripts often alias this:
+
+    ```json
+    {
+      "scripts": {
+        "typeorm": "typeorm-ts-node-esm"
+      }
+    }
+    ```
+
+    Then run:
+
+    ```bash
+    npm run typeorm -- <command>
+    ```
+  </Tab>
+</Tabs>
+
+## The `--dataSource` flag
+
+Most commands require a `--dataSource` (alias `-d`) flag pointing to a TypeScript or JavaScript file that exports a `DataSource` instance.
+
+```bash
+npx typeorm-ts-node-commonjs migration:run --dataSource src/data-source.ts
+```
+
+Your data source file should export the `DataSource` instance:
+
+```typescript
+import { DataSource } from "typeorm"
+import { User } from "./entities/User"
+
+export const AppDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "root",
+    password: "password",
+    database: "mydb",
+    entities: [User],
+    migrations: ["src/migrations/*.ts"],
+})
+```
+
+<Note>The CLI initializes the `DataSource` internally. You do not need to call `initialize()` yourself in the data source file.</Note>
+
+## Project setup with `init`
+
+To scaffold a new TypeORM project with a pre-configured data source file and example entity:
+
+```bash
+npx typeorm init --name my-project --database postgres
+```
+
+This creates a project structure with:
+
+- `src/data-source.ts` — your `DataSource` configuration
+- `src/entities/User.ts` — an example entity
+- `src/migrations/` — an empty migrations directory
+- `src/index.ts` — an application entry point
+- `tsconfig.json` — TypeScript configuration with `emitDecoratorMetadata` and `experimentalDecorators` enabled
+- `package.json` — with TypeORM and the selected database driver as dependencies
+
+## Getting help
+
+Run any command with `--help` to see available options:
+
+```bash
+npx typeorm --help
+npx typeorm migration:run --help
+```

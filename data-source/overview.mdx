@@ -1,0 +1,122 @@
+---
+title: Overview
+description: Understand what a DataSource is, how to create one, and how to manage its lifecycle.
+---
+
+## What is a DataSource?
+
+A `DataSource` is the central object that holds your database connection settings and establishes the initial connection or connection pool to your database.
+
+All database operations in TypeORM — querying, saving, running migrations — go through a `DataSource` instance. You create it once when your application starts and share the same instance across your entire codebase.
+
+> Before TypeORM 0.3, `DataSource` was called `Connection`. The `Connection` class is now deprecated.
+
+## Creating a DataSource
+
+Instantiate `DataSource` with a `DataSourceOptions` object and export it so it is accessible throughout your application:
+
+```typescript
+import { DataSource } from "typeorm"
+
+export const AppDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+})
+```
+
+The `type` property is required and tells TypeORM which database driver to use. See [DataSource options](/data-source/options) for the full reference.
+
+## Lifecycle
+
+### Initializing
+
+Calling `initialize()` opens the connection (or connection pool) to the database. Call it once during application bootstrap:
+
+```typescript
+try {
+    await AppDataSource.initialize()
+    console.log("Data Source has been initialized!")
+} catch (error) {
+    console.error("Error during Data Source initialization", error)
+}
+```
+
+During initialization, TypeORM will also:
+
+- Build entity metadata for all registered entities.
+- Run pending migrations if `migrationsRun: true` is set.
+- Synchronize the schema if `synchronize: true` is set.
+
+### Checking initialization status
+
+Use `isInitialized` to check whether the `DataSource` has been initialized:
+
+```typescript
+if (AppDataSource.isInitialized) {
+    console.log("Connected to the database")
+}
+```
+
+### Destroying
+
+Calling `destroy()` closes all connections in the pool. This is typically done when the application is shutting down:
+
+```typescript
+await AppDataSource.destroy()
+```
+
+<Note>
+  In long-running server applications you rarely need to call `destroy()`. The process termination itself cleans up the connections. Only call it if you need a graceful shutdown or are managing the connection lifecycle explicitly (e.g. in tests).
+</Note>
+
+## Using the DataSource
+
+Once initialized, use the `DataSource` instance to interact with your entities:
+
+```typescript
+import { AppDataSource } from "./app-data-source"
+import { User } from "../entity/User"
+
+// Via EntityManager
+const users = await AppDataSource.manager.find(User)
+
+// Via Repository
+const userRepository = AppDataSource.getRepository(User)
+const user = await userRepository.findOneBy({ id: 1 })
+```
+
+`AppDataSource.manager` provides an `EntityManager` scoped to the data source. `getRepository()` returns a `Repository` scoped to a specific entity. See [Entity Manager](https://typeorm.io/working-with-entity-manager) and [Repository](https://typeorm.io/working-with-repository) for details.
+
+## Multiple DataSources
+
+You can create as many `DataSource` instances as you need. This is useful when your application connects to several databases:
+
+```typescript
+import { DataSource } from "typeorm"
+
+export const MysqlDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+})
+
+export const PostgresDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+})
+```
+
+See [Multiple data sources](/data-source/multiple-data-sources) for patterns around cross-database queries, schemas, and replication.

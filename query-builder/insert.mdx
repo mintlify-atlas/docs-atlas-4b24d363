@@ -1,0 +1,197 @@
+---
+title: Insert query builder
+description: Build and execute INSERT queries with TypeORM's InsertQueryBuilder, including bulk inserts, conflict handling, raw SQL values, and INSERT ... SELECT.
+---
+
+`InsertQueryBuilder` is the most efficient way to insert rows into your database with TypeORM.
+
+## Basic insert
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values([
+        { firstName: "Timber", lastName: "Saw" },
+        { firstName: "Phantom", lastName: "Lancer" },
+    ])
+    .execute()
+```
+
+## Raw SQL values
+
+When you need a column value to be a SQL expression, use a function that returns a string:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values({
+        firstName: "Timber",
+        lastName: () => "CONCAT('S', 'A', 'W')",
+    })
+    .execute()
+```
+
+<Warning>
+  When using raw SQL function values, ensure all inputs are sanitized. TypeORM does not escape expressions returned from functions.
+</Warning>
+
+## Conflict handling
+
+### orUpdate — update on conflict
+
+Update specific columns when the insert conflicts on a unique constraint:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values({
+        firstName: "Timber",
+        lastName: "Saw",
+        externalId: "abc123",
+    })
+    .orUpdate(["firstName", "lastName"], ["externalId"])
+    .execute()
+```
+
+### orUpdate with condition (Postgres, Oracle, MSSQL, SAP HANA)
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values({
+        firstName: "Timber",
+        lastName: "Saw",
+        externalId: "abc123",
+    })
+    .orUpdate(["firstName", "lastName"], ["externalId"], {
+        overwriteCondition: {
+            where: {
+                firstName: Equal("Phantom"),
+            },
+        },
+    })
+    .execute()
+```
+
+### orUpdate — skip if unchanged (Postgres)
+
+Avoid unnecessary writes when column values have not changed:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values({
+        firstName: "Timber",
+        lastName: "Saw",
+        externalId: "abc123",
+    })
+    .orUpdate(["firstName", "lastName"], ["externalId"], {
+        skipUpdateIfNoValuesChanged: true,
+    })
+    .execute()
+```
+
+### orUpdate — partial index (Postgres)
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values({
+        firstName: "Timber",
+        lastName: "Saw",
+        externalId: "abc123",
+    })
+    .orUpdate(["firstName", "lastName"], ["externalId"], {
+        skipUpdateIfNoValuesChanged: true,
+        indexPredicate: "date > 2020-01-01",
+    })
+    .execute()
+```
+
+### orIgnore — ignore on conflict
+
+Suppress errors and skip conflicting or invalid rows:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .insert()
+    .into(User)
+    .values({
+        firstName: "Timber",
+        lastName: "Saw",
+        externalId: "abc123",
+    })
+    .orIgnore()
+    .execute()
+```
+
+## INSERT ... SELECT
+
+Insert rows sourced from a `SELECT` query. Useful for data migration, archiving, or copying between tables.
+
+<Tabs>
+  <Tab title="SelectQueryBuilder">
+    ```typescript
+    const selectQuery = dataSource
+        .createQueryBuilder()
+        .select(["user.firstName", "user.lastName"])
+        .from(User, "user")
+        .where("user.isActive = :isActive", { isActive: true })
+
+    await dataSource
+        .createQueryBuilder()
+        .insert()
+        .into(ArchivedUser, ["firstName", "lastName"])
+        .valuesFromSelect(selectQuery)
+        .execute()
+    ```
+  </Tab>
+  <Tab title="Callback">
+    ```typescript
+    await dataSource
+        .createQueryBuilder()
+        .insert()
+        .into(ArchivedUser, ["firstName", "lastName", "archivedAt"])
+        .valuesFromSelect((qb) =>
+            qb
+                .select(["user.firstName", "user.lastName", "NOW()"])
+                .from(User, "user")
+                .where("user.deletedAt IS NOT NULL"),
+        )
+        .execute()
+    ```
+  </Tab>
+  <Tab title="With joins">
+    ```typescript
+    await dataSource
+        .createQueryBuilder()
+        .insert()
+        .into(UserReport, ["userName", "orderCount"])
+        .valuesFromSelect((qb) =>
+            qb
+                .select(["user.name", "COUNT(order.id)"])
+                .from(User, "user")
+                .leftJoin("user.orders", "order")
+                .groupBy("user.id"),
+        )
+        .execute()
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  When using `valuesFromSelect()`, entity listeners (`@BeforeInsert`, `@AfterInsert`) are not called because no entity instances are created.
+</Note>

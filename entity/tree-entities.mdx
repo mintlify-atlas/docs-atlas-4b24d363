@@ -1,0 +1,309 @@
+---
+title: Tree entities
+description: Store and query hierarchical data in TypeORM using adjacency list, nested set, materialized path, or closure table patterns.
+---
+
+TypeORM supports four patterns for storing tree structures. Each has different performance trade-offs.
+
+## Adjacency list
+
+Adjacency list uses a simple self-referencing relation. It is the simplest approach, but loading large trees is limited by join depth constraints.
+
+<Note>
+`TreeRepository` does not support the adjacency list pattern. Use the standard repository instead.
+</Note>
+
+```typescript
+import {
+    Entity,
+    Column,
+    PrimaryGeneratedColumn,
+    ManyToOne,
+    OneToMany,
+} from "typeorm"
+
+@Entity()
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @Column()
+    description: string
+
+    @ManyToOne((type) => Category, (category) => category.children)
+    parent: Category
+
+    @OneToMany((type) => Category, (category) => category.parent)
+    children: Category[]
+}
+```
+
+## Nested set
+
+Nested set is very efficient for reads, but writes are expensive. It does not support multiple roots.
+
+```typescript
+import {
+    Entity,
+    Tree,
+    Column,
+    PrimaryGeneratedColumn,
+    TreeChildren,
+    TreeParent,
+} from "typeorm"
+
+@Entity()
+@Tree("nested-set")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeChildren()
+    children: Category[]
+
+    @TreeParent()
+    parent: Category
+}
+```
+
+## Materialized path
+
+Materialized path (also called path enumeration) is simple and effective. It stores the full path to each node as a string.
+
+```typescript
+import {
+    Entity,
+    Tree,
+    Column,
+    PrimaryGeneratedColumn,
+    TreeChildren,
+    TreeParent,
+} from "typeorm"
+
+@Entity()
+@Tree("materialized-path")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeChildren()
+    children: Category[]
+
+    @TreeParent()
+    parent: Category
+}
+```
+
+## Closure table
+
+Closure table stores parent-child relations in a separate table. It is efficient for both reads and writes.
+
+```typescript
+import {
+    Entity,
+    Tree,
+    Column,
+    PrimaryGeneratedColumn,
+    TreeChildren,
+    TreeParent,
+} from "typeorm"
+
+@Entity()
+@Tree("closure-table")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeChildren()
+    children: Category[]
+
+    @TreeParent()
+    parent: Category
+}
+```
+
+You can customize the closure table name and column names via options:
+
+```typescript
+@Tree("closure-table", {
+    closureTableName: "category_closure",
+    ancestorColumnName: (column) => "ancestor_" + column.propertyName,
+    descendantColumnName: (column) => "descendant_" + column.propertyName,
+})
+```
+
+## Working with tree entities
+
+To build a tree, set the parent on each child entity and save:
+
+```typescript
+const a1 = new Category()
+a1.name = "a1"
+await dataSource.manager.save(a1)
+
+const a11 = new Category()
+a11.name = "a11"
+a11.parent = a1
+await dataSource.manager.save(a11)
+
+const a12 = new Category()
+a12.name = "a12"
+a12.parent = a1
+await dataSource.manager.save(a12)
+
+const a111 = new Category()
+a111.name = "a111"
+a111.parent = a11
+await dataSource.manager.save(a111)
+```
+
+To load the full tree, use `TreeRepository`:
+
+```typescript
+const trees = await dataSource.manager.getTreeRepository(Category).findTrees()
+```
+
+This returns the nested structure:
+
+```json
+[
+    {
+        "id": 1,
+        "name": "a1",
+        "children": [
+            {
+                "id": 2,
+                "name": "a11",
+                "children": [
+                    { "id": 4, "name": "a111" },
+                    { "id": 5, "name": "a112" }
+                ]
+            },
+            { "id": 3, "name": "a12" }
+        ]
+    }
+]
+```
+
+## TreeRepository methods
+
+<AccordionGroup>
+  <Accordion title="findTrees">
+    Returns all trees with all their descendants.
+
+    ```typescript
+    const treeCategories = await dataSource.manager
+        .getTreeRepository(Category)
+        .findTrees()
+
+    // Limit depth
+    const treeCategoriesWithLimitedDepth = await dataSource.manager
+        .getTreeRepository(Category)
+        .findTrees({ depth: 2 })
+    ```
+  </Accordion>
+
+  <Accordion title="findRoots">
+    Finds all root entities (entities with no parent). Does not load children.
+
+    ```typescript
+    const rootCategories = await dataSource.manager
+        .getTreeRepository(Category)
+        .findRoots()
+    ```
+  </Accordion>
+
+  <Accordion title="findDescendants / findDescendantsTree">
+    Gets all descendants of an entity — either as a flat array or a nested tree.
+
+    ```typescript
+    const children = await dataSource.manager
+        .getTreeRepository(Category)
+        .findDescendants(parentCategory)
+
+    const childrenTree = await repository.findDescendantsTree(parentCategory)
+
+    // With depth limit
+    const childrenTreeLimited = await repository.findDescendantsTree(
+        parentCategory,
+        { depth: 2 },
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="findAncestors / findAncestorsTree">
+    Gets all ancestors of an entity — either as a flat array or a nested tree.
+
+    ```typescript
+    const parents = await repository.findAncestors(childCategory)
+
+    const parentsTree = await dataSource.manager
+        .getTreeRepository(Category)
+        .findAncestorsTree(childCategory)
+    ```
+  </Accordion>
+
+  <Accordion title="countDescendants / countAncestors">
+    Returns the count of descendants or ancestors.
+
+    ```typescript
+    const childrenCount = await dataSource.manager
+        .getTreeRepository(Category)
+        .countDescendants(parentCategory)
+
+    const parentsCount = await dataSource.manager
+        .getTreeRepository(Category)
+        .countAncestors(childCategory)
+    ```
+  </Accordion>
+
+  <Accordion title="createDescendantsQueryBuilder / createAncestorsQueryBuilder">
+    Creates a query builder for descendants or ancestors, allowing additional filtering.
+
+    ```typescript
+    const children = await repository
+        .createDescendantsQueryBuilder(
+            "category",
+            "categoryClosure",
+            parentCategory,
+        )
+        .andWhere("category.type = 'secondary'")
+        .getMany()
+
+    const parents = await repository
+        .createAncestorsQueryBuilder("category", "categoryClosure", childCategory)
+        .andWhere("category.type = 'secondary'")
+        .getMany()
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Loading relations with tree queries
+
+The `findTrees`, `findRoots`, `findDescendants`, `findDescendantsTree`, `findAncestors`, and `findAncestorsTree` methods all accept a `relations` option:
+
+```typescript
+const treeCategoriesWithRelations = await dataSource.manager
+    .getTreeRepository(Category)
+    .findTrees({
+        relations: ["sites"],
+    })
+
+const parentsWithRelations = await dataSource.manager
+    .getTreeRepository(Category)
+    .findAncestors(childCategory, {
+        relations: ["members"],
+    })
+```

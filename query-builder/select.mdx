@@ -1,0 +1,487 @@
+---
+title: Select query builder
+description: Build and execute SELECT queries with TypeORM's SelectQueryBuilder, including joins, subqueries, pagination, locking, and raw results.
+---
+
+`SelectQueryBuilder` is one of the most powerful features of TypeORM. It lets you compose SQL `SELECT` queries using a fluent, type-aware API and receive automatically mapped entity instances.
+
+## Creating a query builder
+
+There are three equivalent ways to get a `SelectQueryBuilder`:
+
+<Tabs>
+  <Tab title="From DataSource">
+    ```typescript
+    const user = await dataSource
+        .createQueryBuilder()
+        .select("user")
+        .from(User, "user")
+        .where("user.id = :id", { id: 1 })
+        .getOne()
+    ```
+  </Tab>
+  <Tab title="From EntityManager">
+    ```typescript
+    const user = await dataSource.manager
+        .createQueryBuilder(User, "user")
+        .where("user.id = :id", { id: 1 })
+        .getOne()
+    ```
+  </Tab>
+  <Tab title="From Repository">
+    ```typescript
+    const user = await dataSource
+        .getRepository(User)
+        .createQueryBuilder("user")
+        .where("user.id = :id", { id: 1 })
+        .getOne()
+    ```
+  </Tab>
+</Tabs>
+
+The string passed to `createQueryBuilder("user")` is the SQL alias for the entity table. It is equivalent to:
+
+```typescript
+createQueryBuilder().select("user").from(User, "user")
+```
+
+## Getting results
+
+### getOne / getOneOrFail
+
+```typescript
+// returns the first match or null
+const timber = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.id = :id OR user.name = :name", { id: 1, name: "Timber" })
+    .getOne()
+
+// throws EntityNotFoundError if not found
+const timber = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.id = :id", { id: 1 })
+    .getOneOrFail()
+```
+
+### getMany
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .getMany()
+```
+
+### getCount
+
+Returns the number of matching rows as a number:
+
+```typescript
+const count = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.name = :name", { name: "Timber" })
+    .getCount()
+```
+
+### getRawOne / getRawMany
+
+Use these when selecting aggregates or computed values that do not map to an entity:
+
+```typescript
+const { sum } = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .select("SUM(user.photosCount)", "sum")
+    .where("user.id = :id", { id: 1 })
+    .getRawOne()
+
+const photosSums = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .select("user.id")
+    .addSelect("SUM(user.photosCount)", "sum")
+    .groupBy("user.id")
+    .getRawMany()
+// [{ id: 1, sum: 25 }, { id: 2, sum: 13 }, ...]
+```
+
+### stream
+
+Returns a readable stream. Results are raw rows; you must transform them manually:
+
+```typescript
+const stream = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.id = :id", { id: 1 })
+    .stream()
+```
+
+## WHERE expressions
+
+### where / andWhere / orWhere
+
+```typescript
+// single condition
+createQueryBuilder("user").where("user.name = :name", { name: "Timber" })
+
+// AND
+createQueryBuilder("user")
+    .where("user.firstName = :firstName", { firstName: "Timber" })
+    .andWhere("user.lastName = :lastName", { lastName: "Saw" })
+
+// OR
+createQueryBuilder("user")
+    .where("user.firstName = :firstName", { firstName: "Timber" })
+    .orWhere("user.lastName = :lastName", { lastName: "Saw" })
+
+// IN
+createQueryBuilder("user").where("user.id IN (:...ids)", { ids: [1, 2, 3, 4] })
+```
+
+<Warning>
+  Each call to `.where()` replaces all previous WHERE expressions. Use `.andWhere()` or `.orWhere()` to combine conditions.
+</Warning>
+
+### Brackets and NotBrackets
+
+Group conditions into parentheses to control precedence:
+
+```typescript
+import { Brackets, NotBrackets } from "typeorm"
+
+// WHERE user.registered = true AND (user.firstName = 'Timber' OR user.lastName = 'Saw')
+createQueryBuilder("user")
+    .where("user.registered = :registered", { registered: true })
+    .andWhere(
+        new Brackets((qb) => {
+            qb.where("user.firstName = :firstName", { firstName: "Timber" })
+              .orWhere("user.lastName = :lastName", { lastName: "Saw" })
+        }),
+    )
+
+// WHERE user.registered = true AND NOT((user.firstName = 'Timber' OR user.lastName = 'Saw'))
+createQueryBuilder("user")
+    .where("user.registered = :registered", { registered: true })
+    .andWhere(
+        new NotBrackets((qb) => {
+            qb.where("user.firstName = :firstName", { firstName: "Timber" })
+              .orWhere("user.lastName = :lastName", { lastName: "Saw" })
+        }),
+    )
+```
+
+### Parameters
+
+Use named parameters (`:paramName`) to safely bind values. Do not use string concatenation.
+
+```typescript
+// single value
+.where("user.name = :name", { name: "Timber" })
+
+// array expansion
+.where("user.name IN (:...names)", { names: ["Timber", "Crystal", "Lina"] })
+// => WHERE user.name IN ('Timber', 'Crystal', 'Lina')
+```
+
+<Warning>
+  Do not reuse the same parameter name for different values across a query builder. Values will be overridden silently.
+</Warning>
+
+## HAVING expressions
+
+```typescript
+createQueryBuilder("user")
+    .having("user.firstName = :firstName", { firstName: "Timber" })
+    .andHaving("user.lastName = :lastName", { lastName: "Saw" })
+
+createQueryBuilder("user")
+    .having("user.firstName = :firstName", { firstName: "Timber" })
+    .orHaving("user.lastName = :lastName", { lastName: "Saw" })
+```
+
+## Sorting and grouping
+
+### orderBy / addOrderBy
+
+```typescript
+createQueryBuilder("user").orderBy("user.id", "DESC")
+
+// multiple columns
+createQueryBuilder("user")
+    .orderBy("user.name", "ASC")
+    .addOrderBy("user.id", "DESC")
+
+// map syntax
+createQueryBuilder("user").orderBy({
+    "user.name": "ASC",
+    "user.id": "DESC",
+})
+```
+
+### groupBy / addGroupBy
+
+```typescript
+createQueryBuilder("user").groupBy("user.id")
+createQueryBuilder("user").groupBy("user.name").addGroupBy("user.id")
+```
+
+## Limiting results
+
+### limit and offset
+
+Map directly to SQL `LIMIT` / `OFFSET`. May not behave as expected with complex joins:
+
+```typescript
+createQueryBuilder("user").limit(10)
+createQueryBuilder("user").offset(10)
+```
+
+### skip and take (recommended for pagination)
+
+`skip` and `take` are the pagination-safe alternatives to `offset` and `limit`:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .leftJoinAndSelect("user.photos", "photo")
+    .skip(5)
+    .take(10)
+    .getMany()
+```
+
+<Tip>
+  Prefer `skip`/`take` over `offset`/`limit` when your query includes joins or subqueries.
+</Tip>
+
+## Partial selection
+
+Select specific columns using an array:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .select(["user.id", "user.name"])
+    .getMany()
+```
+
+To select a column marked with `select: false` on the entity, use `addSelect`:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder()
+    .select("user.id", "id")
+    .addSelect("user.password")
+    .getMany()
+```
+
+## Joins
+
+### leftJoinAndSelect / innerJoinAndSelect
+
+Load and include related data in the result:
+
+```typescript
+// LEFT JOIN — returns user even if no photos exist
+const user = await dataSource
+    .createQueryBuilder("user")
+    .leftJoinAndSelect("user.photos", "photo")
+    .where("user.name = :name", { name: "Timber" })
+    .getOne()
+
+// INNER JOIN — returns user only if photos exist
+const user = await dataSource
+    .createQueryBuilder("user")
+    .innerJoinAndSelect(
+        "user.photos",
+        "photo",
+        "photo.isRemoved = :isRemoved",
+        { isRemoved: false },
+    )
+    .where("user.name = :name", { name: "Timber" })
+    .getOne()
+```
+
+### leftJoin / innerJoin (without selection)
+
+Join to filter by a relation without including it in the result:
+
+```typescript
+const user = await dataSource
+    .createQueryBuilder("user")
+    .innerJoin("user.photos", "photo")
+    .where("user.name = :name", { name: "Timber" })
+    .getOne()
+```
+
+### Joining unrelated tables
+
+```typescript
+const users = await dataSource
+    .createQueryBuilder("user")
+    .leftJoinAndSelect(Photo, "photo", "photo.userId = user.id")
+    .getMany()
+```
+
+### leftJoinAndMapOne / leftJoinAndMapMany
+
+Join and map results to a non-relation property on the entity:
+
+```typescript
+const user = await dataSource
+    .createQueryBuilder("user")
+    .leftJoinAndMapOne(
+        "user.profilePhoto",
+        "user.photos",
+        "photo",
+        "photo.isForProfile = TRUE",
+    )
+    .where("user.name = :name", { name: "Timber" })
+    .getOne()
+```
+
+## Subqueries
+
+```typescript
+// inline subquery in WHERE
+const posts = await dataSource
+    .getRepository(Post)
+    .createQueryBuilder("post")
+    .where((qb) => {
+        const subQuery = qb
+            .subQuery()
+            .select("user.name")
+            .from(User, "user")
+            .where("user.registered = :registered")
+            .getQuery()
+        return "post.title IN " + subQuery
+    })
+    .setParameter("registered", true)
+    .getMany()
+
+// subquery in FROM
+const posts = await dataSource
+    .createQueryBuilder()
+    .select("user.name", "name")
+    .from((subQuery) => {
+        return subQuery
+            .select("user.name", "name")
+            .from(User, "user")
+            .where("user.registered = :registered", { registered: true })
+    }, "user")
+    .getRawMany()
+
+// subquery in SELECT
+const posts = await dataSource
+    .createQueryBuilder()
+    .select("post.id", "id")
+    .addSelect((subQuery) => {
+        return subQuery.select("user.name", "name").from(User, "user").limit(1)
+    }, "name")
+    .from(Post, "post")
+    .getRawMany()
+```
+
+## Soft-deleted rows
+
+By default, rows with a `@DeleteDateColumn` value are excluded. Use `withDeleted()` to include them:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder()
+    .select("user.id", "id")
+    .withDeleted()
+    .getMany()
+```
+
+## Locking
+
+### Lock modes
+
+| | pessimistic_read | pessimistic_write | dirty_read | for_no_key_update | for_key_share |
+|---|---|---|---|---|---|
+| MySQL, MariaDB | `FOR SHARE` / `LOCK IN SHARE MODE` | `FOR UPDATE` | (nothing) | | |
+| PostgreSQL, CockroachDB | `FOR SHARE` | `FOR UPDATE` | (nothing) | `FOR NO KEY UPDATE` | `FOR KEY SHARE` |
+| SQL Server | `WITH (HOLDLOCK, ROWLOCK)` | `WITH (UPDLOCK, ROWLOCK)` | `WITH (NOLOCK)` | | |
+
+```typescript
+// pessimistic read
+await dataSource.getRepository(User).createQueryBuilder("user")
+    .setLock("pessimistic_read").getMany()
+
+// pessimistic write
+await dataSource.getRepository(User).createQueryBuilder("user")
+    .setLock("pessimistic_write").getMany()
+
+// optimistic (works with @Version and @UpdatedDate)
+await dataSource.getRepository(User).createQueryBuilder("user")
+    .setLock("optimistic", existUser.version).getMany()
+```
+
+### setOnLocked
+
+Control behavior when a row is already locked:
+
+```typescript
+await dataSource.getRepository(User)
+    .createQueryBuilder("user")
+    .setLock("pessimistic_write")
+    .setOnLocked("nowait")   // throw immediately if locked
+    .getMany()
+
+await dataSource.getRepository(User)
+    .createQueryBuilder("user")
+    .setLock("pessimistic_write")
+    .setOnLocked("skip_locked")  // silently skip locked rows
+    .getMany()
+```
+
+## Common table expressions
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .select("user.id", "id")
+    .addCommonTableExpression(
+        `SELECT "userId" FROM "post"`,
+        "post_users_ids",
+    )
+    .where(`user.id IN (SELECT "userId" FROM 'post_users_ids')`)
+    .getMany()
+```
+
+## Debugging
+
+Inspect the generated SQL without executing the query:
+
+```typescript
+// get the SQL string
+const sql = dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.id = :id", { id: 1 })
+    .getQuery()
+
+// get the SQL string and bound parameters
+const [query, params] = dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.id = :id", { id: 1 })
+    .getQueryAndParameters()
+
+// log the SQL through the configured logger while executing
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .where("user.firstName = :firstName", { firstName: "Timber" })
+    .logQuery()
+    .getMany()
+```

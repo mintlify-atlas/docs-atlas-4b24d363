@@ -1,0 +1,91 @@
+---
+title: Why use migrations
+description: Understand why migrations are safer than synchronize in production, and how TypeORM migrations let you evolve your database schema without data loss.
+---
+
+Once your application has real data in production, using `synchronize: true` becomes dangerous. Migrations give you full control over every schema change.
+
+## The problem with `synchronize`
+
+TypeORM's `synchronize` option automatically alters your database schema to match your entity definitions every time the application starts. This is convenient during development but unsafe in production:
+
+- Column renames are interpreted as a drop + add, **destroying existing data**.
+- Table drops cascade to all related rows.
+- There is no audit trail of what changed or when.
+- Rollback is impossible if something goes wrong.
+
+<Warning>
+Never use `synchronize: true` in a production environment once you have data in your database. It can result in irreversible data loss.
+</Warning>
+
+## What is a migration?
+
+A migration is a single TypeScript (or JavaScript) file containing SQL queries that update your database schema in a controlled, repeatable way.
+
+Each migration file has two methods:
+
+- `up` — applies the change.
+- `down` — reverts the change.
+
+TypeORM tracks which migrations have been executed in a dedicated table so it never runs the same migration twice.
+
+## A concrete example
+
+Suppose you have a `Post` entity that has been live for months:
+
+```typescript
+import { Entity, Column, PrimaryGeneratedColumn } from "typeorm"
+
+@Entity()
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+}
+```
+
+You need to rename the `title` column to `name`. With `synchronize`, TypeORM would **drop** `title` and **add** `name`, losing all your data.
+
+With a migration you write the exact SQL yourself:
+
+```sql
+ALTER TABLE "post" RENAME COLUMN "title" TO "name";
+```
+
+TypeORM executes this query once, records it in the migrations table, and your data is safe.
+
+## Migrations vs synchronize at a glance
+
+<CardGroup cols={2}>
+  <Card title="synchronize: true" icon="bolt">
+    - Fast for local development
+    - Automatic, no manual steps
+    - **Unsafe in production**
+    - No audit trail
+    - Irreversible changes
+  </Card>
+  <Card title="Migrations" icon="shield-check">
+    - Explicit, reviewed SQL
+    - Versioned and tracked
+    - Safe for production
+    - Full audit trail
+    - Fully reversible with `down`
+  </Card>
+</CardGroup>
+
+<Tip>
+Keep `synchronize: true` for local development if you like. Switch to migrations before your first production deployment.
+</Tip>
+
+## Next steps
+
+Once you understand why migrations matter, configure your DataSource to use them:
+
+<Card title="Setting up migrations" icon="gear" href="/migrations/setup">
+  Configure migrations directory, table name, and transaction mode in your DataSource.
+</Card>

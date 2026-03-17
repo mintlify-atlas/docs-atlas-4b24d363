@@ -1,0 +1,54 @@
+---
+title: Migration status
+description: Check which TypeORM migrations have been executed and which are still pending using the migration:show command.
+---
+
+Use `migration:show` to list all migrations and see which have been applied to the database.
+
+## Running the command
+
+```bash
+typeorm migration:show -- -d path-to-datasource-config
+```
+
+## Example output
+
+```
+[X] 1700000000000-CreateUserTable
+[X] 1700000000001-AddEmailIndex
+[ ] 1700000000002-AddPhoneColumn
+```
+
+| Symbol | Meaning |
+|--------|---------|
+| `[X]` | Migration has been executed. |
+| `[ ]` | Migration is pending and has not been run yet. |
+
+## TypeScript projects
+
+<Tabs>
+  <Tab title="CommonJS">
+    ```bash
+    npx typeorm-ts-node-commonjs migration:show -- -d src/data-source.ts
+    ```
+  </Tab>
+  <Tab title="ESM">
+    ```bash
+    npx typeorm-ts-node-esm migration:show -- -d src/data-source.ts
+    ```
+  </Tab>
+</Tabs>
+
+## Use cases
+
+<AccordionGroup>
+  <Accordion title="Before deploying">
+    Run `migration:show` before deploying to confirm the expected set of pending migrations matches what you intend to apply.
+  </Accordion>
+  <Accordion title="Debugging migration issues">
+    If `migration:run` behaves unexpectedly, use `migration:show` to verify which migrations TypeORM considers applied.
+  </Accordion>
+  <Accordion title="Onboarding a new developer">
+    A fresh checkout with an existing database will show all historical migrations as `[X]` if they have been applied, or `[ ]` if the database needs to be brought up-to-date.
+  </Accordion>
+</AccordionGroup>

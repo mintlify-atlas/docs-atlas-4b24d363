@@ -1,0 +1,122 @@
+---
+title: Working with Repository
+description: Learn how TypeORM repositories differ from EntityManager, how to get a repository, and how to perform CRUD operations scoped to a single entity.
+---
+
+A `Repository` is just like `EntityManager` but its operations are limited to a specific entity. This makes your code more focused and easier to test — rather than passing the entity class to every call, you work with a pre-scoped instance.
+
+## Getting a repository
+
+Call `getRepository` on your `DataSource` (or on an `EntityManager`):
+
+```typescript
+import { User } from "./entity/User"
+
+const userRepository = dataSource.getRepository(User)
+```
+
+## Basic operations
+
+All the same operations available on `EntityManager` are available on a repository, just without the entity-class argument:
+
+```typescript
+// Find
+const user = await userRepository.findOneBy({ id: 1 })
+
+// Update and save
+user.name = "Umed"
+await userRepository.save(user)
+
+// Delete
+await userRepository.delete(1)
+```
+
+## Repository vs EntityManager
+
+<Tabs>
+  <Tab title="EntityManager">
+    ```typescript
+    // Entity class passed on every call
+    const user = await dataSource.manager.findOneBy(User, { id: 1 })
+    await dataSource.manager.save(user)
+    await dataSource.manager.delete(User, 1)
+    ```
+  </Tab>
+  <Tab title="Repository">
+    ```typescript
+    // Entity class bound once at creation
+    const userRepo = dataSource.getRepository(User)
+    const user = await userRepo.findOneBy({ id: 1 })
+    await userRepo.save(user)
+    await userRepo.delete(1)
+    ```
+  </Tab>
+</Tabs>
+
+## Repository types
+
+TypeORM ships three repository variants:
+
+<CardGroup cols={3}>
+  <Card title="Repository" icon="database">
+    The standard repository for any entity. Covers all common CRUD and query operations.
+  </Card>
+  <Card title="TreeRepository" icon="tree-pine">
+    Extends `Repository` for entities decorated with `@Tree`. Adds tree-specific methods like `findTrees`, `findRoots`, `findDescendants`, and `findAncestors`.
+  </Card>
+  <Card title="MongoRepository" icon="leaf">
+    A MongoDB-specific repository with document-oriented query methods.
+  </Card>
+</CardGroup>
+
+## `Repository<T>` type
+
+When typing variables or function parameters, use the generic `Repository<T>`:
+
+```typescript
+import { Repository } from "typeorm"
+import { User } from "./entity/User"
+
+function getUserCount(repo: Repository<User>): Promise<number> {
+    return repo.count()
+}
+```
+
+## Common patterns
+
+### Storing a repository in a variable
+
+A common pattern is to export the repository and reuse it across your app:
+
+```typescript
+// user.repository.ts
+export const UserRepository = dataSource.getRepository(User)
+
+// user.controller.ts
+export class UserController {
+    users() {
+        return UserRepository.find()
+    }
+}
+```
+
+### Working with TreeRepository
+
+```typescript
+const categoryRepository = dataSource.getTreeRepository(Category)
+
+// load the full tree
+const trees = await categoryRepository.findTrees()
+```
+
+### Working with MongoRepository
+
+```typescript
+const userMongoRepository = dataSource.getMongoRepository(User)
+```
+
+<Tip>
+  For custom business logic (e.g. `findByName`), extend a repository using `.extend()`. See [Custom repositories](/entity-manager/custom-repository).
+</Tip>
+
+See the [Repository API reference](/entity-manager/repository-api) for a complete list of all available methods.

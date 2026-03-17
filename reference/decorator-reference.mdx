@@ -1,0 +1,725 @@
+---
+title: Decorator reference
+description: Complete reference for all TypeORM decorators including entity, column, relation, index, listener, and other decorators.
+---
+
+## Entity decorators
+
+<AccordionGroup>
+  <Accordion title="@Entity">
+    Marks your model as an entity. An entity is a class that maps to a database table.
+
+    ```typescript
+    @Entity("users")
+    export class User {}
+    ```
+
+    **Options:**
+
+    | Option | Type | Description |
+    |--------|------|-------------|
+    | `name` | `string` | Table name. Generated from the class name if not specified. |
+    | `database` | `string` | Database name on the selected DB server. |
+    | `schema` | `string` | Schema name. |
+    | `comment` | `string` | Database table comment. Supported by MySQL, MariaDB, PostgreSQL, SAP HANA. |
+    | `engine` | `string` | Database engine set during table creation (supported by some databases). |
+    | `synchronize` | `boolean` | Entities marked with `false` are skipped from schema updates. |
+    | `orderBy` | `object` | Default ordering for entities when using `find` operations and `QueryBuilder`. |
+
+    ```typescript
+    @Entity({
+        name: "users",
+        engine: "MyISAM",
+        database: "example_dev",
+        schema: "schema_with_best_tables",
+        comment: "This is users table",
+        synchronize: false,
+        orderBy: {
+            name: "ASC",
+            id: "DESC",
+        },
+    })
+    export class User {}
+    ```
+  </Accordion>
+
+  <Accordion title="@ViewEntity">
+    Maps a class to a database view.
+
+    **Options:**
+
+    | Option | Type | Description |
+    |--------|------|-------------|
+    | `name` | `string` | View name. Generated from the class name if not specified. |
+    | `database` | `string` | Database name on the selected DB server. |
+    | `schema` | `string` | Schema name. |
+    | `expression` | `string \| function` | View definition. **Required.** |
+
+    The `expression` can be a SQL string or a `QueryBuilder` instance:
+
+    ```typescript
+    @ViewEntity({
+        expression: `
+            SELECT "post"."id" AS "id", "post"."name" AS "name", "category"."name" AS "categoryName"
+            FROM "post" "post"
+            LEFT JOIN "category" "category" ON "post"."categoryId" = "category"."id"
+        `,
+    })
+    export class PostCategory {}
+    ```
+
+    ```typescript
+    @ViewEntity({
+        expression: (dataSource: DataSource) =>
+            dataSource
+                .createQueryBuilder()
+                .select("post.id", "id")
+                .addSelect("post.name", "name")
+                .addSelect("category.name", "categoryName")
+                .from(Post, "post")
+                .leftJoin(Category, "category", "category.id = post.categoryId"),
+    })
+    export class PostCategory {}
+    ```
+
+    <Warning>Parameter binding is not supported in view expressions due to driver limitations. Use literal parameters instead.</Warning>
+  </Accordion>
+</AccordionGroup>
+
+## Column decorators
+
+<AccordionGroup>
+  <Accordion title="@Column">
+    Marks a property in your entity as a table column.
+
+    ```typescript
+    @Entity("users")
+    export class User {
+        @Column({ primary: true })
+        id: number
+
+        @Column({ type: "varchar", length: 200, unique: true })
+        firstName: string
+
+        @Column({ nullable: true })
+        lastName: string
+
+        @Column({ default: false })
+        isActive: boolean
+    }
+    ```
+
+    **Options:**
+
+    | Option | Type | Description |
+    |--------|------|-------------|
+    | `type` | `ColumnType` | Column type. One of the supported column types. |
+    | `name` | `string` | Column name in the database. Defaults to the property name. |
+    | `length` | `string \| number` | Column type length, e.g. `varchar(150)`. |
+    | `nullable` | `boolean` | Whether the column can be `NULL`. Default: `false`. |
+    | `update` | `boolean` | Whether the column is updated on `save`. Default: `true`. |
+    | `insert` | `boolean` | Whether the column value is set on first insert. Default: `true`. |
+    | `select` | `boolean` | Whether the column is included in standard queries. Default: `true`. |
+    | `default` | `string` | Database-level `DEFAULT` value. Accepts a function returning a string for raw SQL defaults. |
+    | `primary` | `boolean` | Marks the column as a primary key. Same as `@PrimaryColumn`. |
+    | `unique` | `boolean` | Creates a unique constraint. Default: `false`. |
+    | `comment` | `string` | Database column comment. Not supported by all databases. |
+    | `precision` | `number` | Precision for decimal columns. |
+    | `scale` | `number` | Scale for decimal columns. |
+    | `unsigned` | `boolean` | Puts `UNSIGNED` attribute on a numeric column. MySQL only. |
+    | `charset` | `string` | Column character set. |
+    | `collation` | `string` | Column collation. |
+    | `enum` | `string[] \| AnyEnum` | Allowed enum values. |
+    | `enumName` | `string` | Name for the generated enum type. |
+    | `primaryKeyConstraintName` | `string` | Custom name for the primary key constraint. |
+    | `asExpression` | `string` | Generated column expression. MySQL and PostgreSQL only. |
+    | `generatedType` | `"VIRTUAL" \| "STORED"` | Generated column type. MySQL and PostgreSQL only. |
+    | `array` | `boolean` | Used for array column types in PostgreSQL and CockroachDB. |
+    | `transformer` | `ValueTransformer \| ValueTransformer[]` | Value transformer(s) for marshalling/unmarshalling column values. |
+    | `spatialFeatureType` | `string` | Spatial feature type constraint (`Point`, `Polygon`, etc.). PostgreSQL and CockroachDB only. |
+    | `srid` | `number` | Spatial Reference ID constraint. PostgreSQL and CockroachDB only. |
+  </Accordion>
+
+  <Accordion title="@PrimaryColumn">
+    Marks a property as a primary column. Equivalent to `@Column({ primary: true })`.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @PrimaryColumn()
+        id: number
+    }
+    ```
+
+    Supports a custom constraint name:
+
+    ```typescript
+    @Entity()
+    export class User {
+        @PrimaryColumn({ primaryKeyConstraintName: "pk_user_id" })
+        id: number
+    }
+    ```
+
+    <Note>When using `primaryKeyConstraintName` with multiple primary keys, the constraint name must be the same across all primary columns.</Note>
+  </Accordion>
+
+  <Accordion title="@PrimaryGeneratedColumn">
+    Marks a property as an auto-generated primary column.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+    }
+    ```
+
+    **Generation strategies:**
+
+    | Strategy | Description |
+    |----------|-------------|
+    | `increment` | Uses `AUTO_INCREMENT` / `SERIAL` / `SEQUENCE` (default). |
+    | `uuid` | Generates a unique UUID string. |
+    | `identity` | PostgreSQL 10+ only. Uses `GENERATED [ALWAYS\|BY DEFAULT] AS IDENTITY`. |
+    | `rowid` | CockroachDB only. Uses `unique_rowid()`. Property must be `string` type. |
+
+    ```typescript
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn("uuid")
+        id: string
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@ObjectIdColumn">
+    Marks a property as `ObjectId`. Only used in MongoDB. Every MongoDB entity must have an `ObjectId` column.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @ObjectIdColumn()
+        id: ObjectId
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@CreateDateColumn">
+    Special column automatically set to the entity insertion time. You do not need to set this value manually.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @CreateDateColumn()
+        createdDate: Date
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@UpdateDateColumn">
+    Special column automatically set to the entity update time each time you call `save`. Also updated during `upsert` operations when a conflict update occurs.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @UpdateDateColumn()
+        updatedDate: Date
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@DeleteDateColumn">
+    Special column automatically set to the entity soft-delete time. When present, TypeORM's default scope excludes soft-deleted records.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @DeleteDateColumn()
+        deletedDate: Date
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@VersionColumn">
+    Special column automatically set to an incremental version number each time you call `save`. Also updated during `upsert` operations when a conflict update occurs.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @VersionColumn()
+        version: number
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@Generated">
+    Marks a column as a generated value. The value is generated once before the entity is inserted.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @Column()
+        @Generated("uuid")
+        uuid: string
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@VirtualColumn">
+    A column that is never saved to the database. Its value is recalculated on every `find` or `findOne` call using the provided query function. The `alias` argument references the entity alias in the generated query.
+
+    ```typescript
+    @Entity({ name: "companies", alias: "COMP" })
+    export class Company extends BaseEntity {
+        @PrimaryColumn("varchar", { length: 50 })
+        name: string
+
+        @VirtualColumn({
+            query: (alias) =>
+                `SELECT COUNT("name") FROM "employees" WHERE "companyName" = ${alias}.name`,
+        })
+        totalEmployeesCount: number
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Relation decorators
+
+<AccordionGroup>
+  <Accordion title="@OneToOne">
+    Defines a one-to-one relation where A contains one instance of B and B contains one instance of A.
+
+    ```typescript
+    import { Entity, OneToOne, JoinColumn } from "typeorm"
+    import { Profile } from "./Profile"
+
+    @Entity()
+    export class User {
+        @OneToOne((type) => Profile, (profile) => profile.user)
+        @JoinColumn()
+        profile: Profile
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@ManyToOne">
+    Defines a many-to-one relation where A contains multiple instances of B, but B contains only one instance of A.
+
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from "typeorm"
+    import { User } from "./User"
+
+    @Entity()
+    export class Photo {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @ManyToOne((type) => User, (user) => user.photos)
+        user: User
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@OneToMany">
+    Defines a one-to-many relation where A contains multiple instances of B, but B contains only one instance of A.
+
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from "typeorm"
+    import { Photo } from "./Photo"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @OneToMany((type) => Photo, (photo) => photo.user)
+        photos: Photo[]
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@ManyToMany">
+    Defines a many-to-many relation where A contains multiple instances of B and B contains multiple instances of A.
+
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn, Column, ManyToMany, JoinTable } from "typeorm"
+    import { Category } from "./Category"
+
+    @Entity()
+    export class Question {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @ManyToMany((type) => Category)
+        @JoinTable()
+        categories: Category[]
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@JoinColumn">
+    Defines which side of the relation contains the join column with a foreign key. Allows customizing the join column name, referenced column name, and foreign key name.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @ManyToOne((type) => Category)
+        @JoinColumn({
+            name: "cat_id",
+            referencedColumnName: "name",
+            foreignKeyConstraintName: "fk_cat_id",
+        })
+        category: Category
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@JoinTable">
+    Used for `@ManyToMany` relations. Describes the join columns of the junction table TypeORM creates automatically. You can customize the junction table name, column names, referenced columns, foreign key names, and whether the junction table is synchronized.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @ManyToMany((type) => Category)
+        @JoinTable({
+            name: "question_categories",
+            joinColumn: {
+                name: "question",
+                referencedColumnName: "id",
+                foreignKeyConstraintName: "fk_question_categories_questionId",
+            },
+            inverseJoinColumn: {
+                name: "category",
+                referencedColumnName: "id",
+                foreignKeyConstraintName: "fk_question_categories_categoryId",
+            },
+            synchronize: false,
+        })
+        categories: Category[]
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@RelationId">
+    Loads the id (or ids) of a specific relation into a property. Works with all relation types.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @ManyToOne((type) => Category)
+        category: Category
+
+        @RelationId((post: Post) => post.category)
+        categoryId: number
+    }
+    ```
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @ManyToMany((type) => Category)
+        categories: Category[]
+
+        @RelationId((post: Post) => post.categories)
+        categoryIds: number[]
+    }
+    ```
+
+    <Note>Relation id is for representation only. The underlying relation is not modified when you change this value.</Note>
+  </Accordion>
+</AccordionGroup>
+
+## Subscriber and listener decorators
+
+<AccordionGroup>
+  <Accordion title="@AfterLoad">
+    Called each time the entity is loaded using `QueryBuilder` or repository/manager find methods.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @AfterLoad()
+        updateCounters() {
+            if (this.likesCount === undefined) this.likesCount = 0
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@BeforeInsert">
+    Called before the entity is inserted using `save`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @BeforeInsert()
+        updateDates() {
+            this.createdDate = new Date()
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@AfterInsert">
+    Called after the entity is inserted using `save`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @AfterInsert()
+        resetCounters() {
+            this.counters = 0
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@BeforeUpdate">
+    Called before an existing entity is updated using `save`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @BeforeUpdate()
+        updateDates() {
+            this.updatedDate = new Date()
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@AfterUpdate">
+    Called after an existing entity is updated using `save`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @AfterUpdate()
+        updateCounters() {
+            this.counter = 0
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@BeforeRemove">
+    Called before an entity is removed using `remove`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @BeforeRemove()
+        updateStatus() {
+            this.status = "removed"
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@AfterRemove">
+    Called after the entity is removed using `remove`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @AfterRemove()
+        updateStatus() {
+            this.status = "removed"
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@BeforeSoftRemove">
+    Called before an entity is soft-removed using `softRemove`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @BeforeSoftRemove()
+        updateStatus() {
+            this.status = "soft-removed"
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@AfterSoftRemove">
+    Called after the entity is soft-removed using `softRemove`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @AfterSoftRemove()
+        updateStatus() {
+            this.status = "soft-removed"
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@BeforeRecover">
+    Called before an entity is recovered using `recover`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @BeforeRecover()
+        updateStatus() {
+            this.status = "recovered"
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@AfterRecover">
+    Called after the entity is recovered using `recover`.
+
+    ```typescript
+    @Entity()
+    export class Post {
+        @AfterRecover()
+        updateStatus() {
+            this.status = "recovered"
+        }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@EventSubscriber">
+    Marks a class as an event subscriber that can listen to specific entity events or all entity events. Events are fired by `QueryBuilder` and repository/manager methods.
+
+    ```typescript
+    @EventSubscriber()
+    export class PostSubscriber implements EntitySubscriberInterface<Post> {
+        listenTo() {
+            return Post
+        }
+
+        beforeInsert(event: InsertEvent<Post>) {
+            console.log(`BEFORE POST INSERTED: `, event.entity)
+        }
+    }
+    ```
+
+    To listen to all entity events, omit `listenTo`:
+
+    ```typescript
+    @EventSubscriber()
+    export class PostSubscriber implements EntitySubscriberInterface {
+        beforeInsert(event: InsertEvent<any>) {
+            console.log(`BEFORE ENTITY INSERTED: `, event.entity)
+        }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Other decorators
+
+<AccordionGroup>
+  <Accordion title="@Index">
+    Creates a database index for a column or multiple columns. Can also mark columns as unique. Apply on a column for a single-column index, or on the entity class for a multi-column index.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @Index()
+        @Column()
+        firstName: string
+
+        @Index({ unique: true })
+        @Column()
+        lastName: string
+    }
+    ```
+
+    ```typescript
+    @Entity()
+    @Index(["firstName", "lastName"])
+    @Index(["lastName", "middleName"])
+    @Index(["firstName", "lastName", "middleName"], { unique: true })
+    export class User {
+        @Column() firstName: string
+        @Column() lastName: string
+        @Column() middleName: string
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@Unique">
+    Creates a database unique constraint on one or more columns. Applied only at the entity level. You must use entity field names, not database column names.
+
+    ```typescript
+    @Entity()
+    @Unique(["firstName"])
+    @Unique(["lastName", "middleName"])
+    @Unique("UQ_NAMES", ["firstName", "lastName", "middleName"])
+    export class User {
+        @Column({ name: "first_name" }) firstName: string
+        @Column({ name: "last_name" }) lastName: string
+        @Column({ name: "middle_name" }) middleName: string
+    }
+    ```
+
+    <Note>MySQL stores unique constraints as unique indices.</Note>
+  </Accordion>
+
+  <Accordion title="@Check">
+    Creates a database check constraint. Applied only at the entity level.
+
+    ```typescript
+    @Entity()
+    @Check(`"firstName" <> 'John' AND "lastName" <> 'Doe'`)
+    @Check(`"age" > 18`)
+    export class User {
+        @Column() firstName: string
+        @Column() lastName: string
+        @Column() age: number
+    }
+    ```
+
+    <Warning>MySQL does not support check constraints.</Warning>
+  </Accordion>
+
+  <Accordion title="@Exclusion">
+    Creates a database exclusion constraint. Applied only at the entity level.
+
+    ```typescript
+    @Entity()
+    @Exclusion(`USING gist ("room" WITH =, tsrange("from", "to") WITH &&)`)
+    export class RoomBooking {
+        @Column() room: string
+        @Column() from: Date
+        @Column() to: Date
+    }
+    ```
+
+    <Warning>Only PostgreSQL supports exclusion constraints.</Warning>
+  </Accordion>
+
+  <Accordion title="@ForeignKey">
+    Creates a database foreign key for a column or columns without defining a full entity relation. Can be applied at the column level for single-column foreign keys, or at the entity level for multi-column foreign keys.
+
+    <Warning>Do not use this decorator with relation decorators (`@ManyToOne`, `@OneToOne`, etc.). Foreign keys are created automatically for entity relations. Use `@ForeignKey` only when you need a database-level foreign key without an entity relationship.</Warning>
+
+    ```typescript
+    @Entity("orders")
+    @ForeignKey(() => City, ["cityId", "countryCode"], ["id", "countryCode"])
+    export class Order {
+        @PrimaryColumn()
+        id: number
+
+        @Column("uuid", { name: "user_uuid" })
+        @ForeignKey<User>("User", "uuid", { name: "FK_user_uuid" })
+        userUuid: string
+
+        @Column({ length: 2 })
+        @ForeignKey(() => Country, "code")
+        countryCode: string
+    }
+    ```
+  </Accordion>
+</AccordionGroup>

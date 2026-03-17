@@ -1,0 +1,129 @@
+---
+title: Creating migrations manually
+description: Use the typeorm migration:create command to scaffold an empty migration file, then write your own up and down SQL queries.
+---
+
+Use `migration:create` when you need to write migration SQL by hand — for example, when seeding data, renaming columns, or making changes that auto-generation cannot detect.
+
+## Running the command
+
+```bash
+npx typeorm migration:create src/db/migrations/post-refactoring
+```
+
+The command creates a file named `{TIMESTAMP}-post-refactoring.ts` in `src/db/migrations/`. The timestamp is the current Unix time in milliseconds and is used by TypeORM to determine execution order.
+
+## Generated file structure
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoringTIMESTAMP implements MigrationInterface {
+    public async up(queryRunner: QueryRunner): Promise<void> {
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+    }
+}
+```
+
+## The `MigrationInterface`
+
+Every migration must implement `MigrationInterface`:
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `up` | `(queryRunner: QueryRunner) => Promise<any>` | Applies the migration. |
+| `down` | `(queryRunner: QueryRunner) => Promise<any>` | Reverts the migration. |
+| `name` | `string` (optional) | Override the migration name (defaults to the class name). |
+| `transaction` | `boolean` (optional) | Override transaction behaviour per-migration when `migrationsTransactionMode` is `"each"` or `"none"`. |
+
+## Writing your migration
+
+Fill in `up` and `down` with the corresponding SQL:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoring1700000000000 implements MigrationInterface {
+    public async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "title" TO "name"`,
+        )
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "name" TO "title"`,
+        )
+    }
+}
+```
+
+<Note>
+Always implement `down`. It is called when reverting a migration and should undo exactly what `up` did.
+</Note>
+
+## CLI options
+
+<AccordionGroup>
+  <Accordion title="-o / --outputJs — generate a JavaScript file">
+    ```bash
+    npx typeorm migration:create src/migrations/post-refactoring -o
+    ```
+
+    Generates a CommonJS `.js` file instead of TypeScript:
+
+    ```javascript
+    /**
+     * @typedef {import('typeorm').MigrationInterface} MigrationInterface
+     * @typedef {import('typeorm').QueryRunner} QueryRunner
+     */
+
+    /**
+     * @class
+     * @implements {MigrationInterface}
+     */
+    module.exports = class PostRefactoring1700000000000 {
+        async up(queryRunner) {
+        }
+
+        async down(queryRunner) {
+        }
+    }
+    ```
+  </Accordion>
+  <Accordion title="--esm — generate an ESM JavaScript file">
+    ```bash
+    npx typeorm migration:create src/migrations/post-refactoring -o --esm
+    ```
+
+    Generates an ESM `.js` file using `export class` instead of `module.exports`.
+  </Accordion>
+  <Accordion title="-t / --timestamp — set a custom timestamp">
+    ```bash
+    npx typeorm migration:create src/migrations/post-refactoring -t 1700000000000
+    ```
+
+    Use this to insert a migration at a specific position in the execution order.
+  </Accordion>
+</AccordionGroup>
+
+## Using `QueryRunner` in migrations
+
+The `QueryRunner` object gives you full control over the database connection inside a migration. You can use it to execute raw SQL or use the TypeORM schema-builder API:
+
+```typescript
+// Raw SQL
+await queryRunner.query(`ALTER TABLE "post" ADD COLUMN "views" integer DEFAULT 0`)
+
+// Schema-builder API
+import { TableColumn } from "typeorm"
+await queryRunner.addColumn("post", new TableColumn({
+    name: "views",
+    type: "integer",
+    default: 0,
+}))
+```
+
+See the [QueryRunner API reference](/migrations/api) for all available methods.

@@ -1,0 +1,431 @@
+---
+title: CLI commands
+description: Complete reference for all TypeORM CLI commands including init, entity:create, subscriber:create, migration commands, schema commands, cache:clear, query, and version.
+---
+
+All commands that interact with your database require the `--dataSource` (`-d`) flag pointing to the file that exports your `DataSource` instance.
+
+## Project commands
+
+### `init`
+
+Generates an initial TypeORM project structure. If `--name` is specified, files are created inside a directory with that name. Otherwise, files are created in the current directory.
+
+```bash
+typeorm init [options]
+```
+
+**Options:**
+
+| Flag | Alias | Description | Default |
+|------|-------|-------------|---------|
+| `--name` | `-n` | Name of the project directory. | Current directory |
+| `--database` | `--db` | Database type: `postgres`, `mysql`, `mariadb`, `better-sqlite3`, `mssql`, `oracle`, `mongodb`, `cockroachdb`, `spanner`. | `postgres` |
+| `--express` | | Include Express server sample code. | `false` |
+| `--docker` | | Generate a `docker-compose.yml` file. | `false` |
+| `--manager` | `--pm` | Package manager: `npm` or `yarn`. | `npm` |
+| `--module` | `--ms` | Module system: `commonjs` or `esm`. | `commonjs` |
+
+**Examples:**
+
+```bash
+# Scaffold a new project with PostgreSQL
+typeorm init --name my-app --database postgres
+
+# Scaffold with MySQL, Express, and Docker
+typeorm init --name my-app --database mysql --express --docker
+
+# Scaffold an ESM project with Yarn
+typeorm init --name my-app --database postgres --module esm --manager yarn
+```
+
+---
+
+## Entity and subscriber commands
+
+### `entity:create`
+
+Generates a new entity file at the specified path.
+
+```bash
+typeorm entity:create <path>
+```
+
+**Arguments:**
+
+| Argument | Description |
+|----------|-------------|
+| `path` | Path for the new entity file (without the `.ts` extension). |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs entity:create src/entities/Post
+```
+
+This creates `src/entities/Post.ts` with an empty entity class:
+
+```typescript
+import { Entity } from "typeorm"
+
+@Entity()
+export class Post {
+
+}
+```
+
+---
+
+### `subscriber:create`
+
+Generates a new subscriber file at the specified path.
+
+```bash
+typeorm subscriber:create <path>
+```
+
+**Arguments:**
+
+| Argument | Description |
+|----------|-------------|
+| `path` | Path for the new subscriber file (without the `.ts` extension). |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs subscriber:create src/subscribers/PostSubscriber
+```
+
+This creates `src/subscribers/PostSubscriber.ts`:
+
+```typescript
+import { EventSubscriber, EntitySubscriberInterface } from "typeorm"
+
+@EventSubscriber()
+export class PostSubscriber implements EntitySubscriberInterface {
+
+}
+```
+
+---
+
+## Migration commands
+
+### `migration:create`
+
+Creates a new empty migration file with `up` and `down` methods.
+
+```bash
+typeorm migration:create <path>
+```
+
+**Arguments:**
+
+| Argument | Description |
+|----------|-------------|
+| `path` | Path for the new migration file (without the extension). The timestamp is prepended automatically. |
+
+**Options:**
+
+| Flag | Alias | Type | Description | Default |
+|------|-------|------|-------------|---------|
+| `-o` | `--outputJs` | boolean | Generate a JavaScript file instead of TypeScript. | `false` |
+| `--esm` | | boolean | Generate ESM format instead of CommonJS (used with `-o`). | `false` |
+| `-t` | `--timestamp` | number | Custom timestamp for the migration name. | Current time |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs migration:create src/migrations/CreateUserTable
+```
+
+This generates a file like `src/migrations/1710000000000-CreateUserTable.ts`:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm";
+
+export class CreateUserTable1710000000000 implements MigrationInterface {
+
+    public async up(queryRunner: QueryRunner): Promise<void> {
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+    }
+
+}
+```
+
+---
+
+### `migration:generate`
+
+Generates a new migration file by comparing your entity definitions to the current database schema and producing the SQL needed to bring the database in sync.
+
+```bash
+typeorm migration:generate <path> --dataSource <path>
+```
+
+**Arguments:**
+
+| Argument | Description |
+|----------|-------------|
+| `path` | Path for the generated migration file (without the extension). |
+
+**Options:**
+
+| Flag | Alias | Type | Description | Default |
+|------|-------|------|-------------|---------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** | |
+| `-p` | `--pretty` | boolean | Pretty-print the generated SQL. | `false` |
+| `-o` | `--outputJs` | boolean | Generate a JavaScript file instead of TypeScript. | `false` |
+| `--esm` | | boolean | Generate ESM format instead of CommonJS (used with `-o`). | `false` |
+| `--dr` | `--dryrun` | boolean | Print the migration contents to stdout instead of writing to a file. | `false` |
+| `--ch` | `--check` | boolean | Exit with code 1 if schema changes are detected (useful in CI). | `false` |
+| `-t` | `--timestamp` | number | Custom timestamp for the migration name. | Current time |
+
+**Examples:**
+
+```bash
+# Generate a migration for detected schema changes
+npx typeorm-ts-node-commonjs migration:generate src/migrations/AddAgeColumn -d src/data-source.ts
+
+# Preview the migration without writing a file
+npx typeorm-ts-node-commonjs migration:generate src/migrations/AddAgeColumn -d src/data-source.ts --dryrun
+
+# Check for schema drift in CI (exits with code 1 if changes are found)
+npx typeorm-ts-node-commonjs migration:generate src/migrations/Check -d src/data-source.ts --check
+```
+
+<Note>If no schema changes are detected, the command exits with a warning and does not create a file. Use `migration:create` to create an empty migration file manually.</Note>
+
+---
+
+### `migration:run`
+
+Runs all pending migrations.
+
+```bash
+typeorm migration:run --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description | Default |
+|------|-------|------|-------------|---------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** | |
+| `-t` | `--transaction` | string | Transaction mode: `all`, `none`, `each`, or `default` (uses `DataSource` setting). | `default` |
+| `-f` | `--fake` | boolean | Mark migrations as run without executing them. Useful when the schema has already been updated externally. | `false` |
+
+**Examples:**
+
+```bash
+# Run all pending migrations
+npx typeorm-ts-node-commonjs migration:run -d src/data-source.ts
+
+# Run with each migration in its own transaction
+npx typeorm-ts-node-commonjs migration:run -d src/data-source.ts --transaction each
+
+# Fake-run migrations (mark as executed without running SQL)
+npx typeorm-ts-node-commonjs migration:run -d src/data-source.ts --fake
+```
+
+---
+
+### `migration:revert`
+
+Reverts the last executed migration.
+
+```bash
+typeorm migration:revert --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description | Default |
+|------|-------|------|-------------|---------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** | |
+| `-t` | `--transaction` | string | Transaction mode: `all`, `none`, `each`, or `default`. | `default` |
+| `-f` | `--fake` | boolean | Fake the revert (mark migration as undone without running SQL). | `false` |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs migration:revert -d src/data-source.ts
+```
+
+---
+
+### `migration:show`
+
+Shows all migrations and whether they have been run.
+
+```bash
+typeorm migration:show --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description |
+|------|-------|------|-------------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs migration:show -d src/data-source.ts
+```
+
+Output lists each migration with a `[X]` marker if it has been run, or `[ ]` if it is pending.
+
+---
+
+## Schema commands
+
+### `schema:sync`
+
+Synchronizes your entity definitions with the database schema by running the necessary `ALTER TABLE` and `CREATE TABLE` queries.
+
+```bash
+typeorm schema:sync --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description |
+|------|-------|------|-------------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs schema:sync -d src/data-source.ts
+```
+
+<Warning>In production, prefer migrations over `schema:sync` to have a controlled, reversible history of schema changes.</Warning>
+
+---
+
+### `schema:drop`
+
+Drops all tables in the database.
+
+```bash
+typeorm schema:drop --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description |
+|------|-------|------|-------------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs schema:drop -d src/data-source.ts
+```
+
+<Warning>This is a destructive operation. All tables and their data are permanently deleted.</Warning>
+
+---
+
+### `schema:log`
+
+Shows the SQL queries that `schema:sync` would execute, without running them. Useful for reviewing schema changes before applying them.
+
+```bash
+typeorm schema:log --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description |
+|------|-------|------|-------------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs schema:log -d src/data-source.ts
+```
+
+If the schema is already up to date, the command prints a message and exits. Otherwise, it prints each SQL query that would be executed.
+
+---
+
+## Cache commands
+
+### `cache:clear`
+
+Clears all data stored in the query result cache.
+
+```bash
+typeorm cache:clear --dataSource <path>
+```
+
+**Options:**
+
+| Flag | Alias | Type | Description |
+|------|-------|------|-------------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs cache:clear -d src/data-source.ts
+```
+
+<Note>Query result caching must be enabled in your `DataSource` options for this command to do anything useful.</Note>
+
+---
+
+## Query commands
+
+### `query`
+
+Executes a raw SQL query against the database.
+
+```bash
+typeorm query [query] --dataSource <path>
+```
+
+**Arguments:**
+
+| Argument | Description |
+|----------|-------------|
+| `query` | The SQL query to run. |
+
+**Options:**
+
+| Flag | Alias | Type | Description |
+|------|-------|------|-------------|
+| `-d` | `--dataSource` | string | Path to the file where your `DataSource` instance is defined. **Required.** |
+
+**Example:**
+
+```bash
+npx typeorm-ts-node-commonjs query "SELECT * FROM users LIMIT 10" -d src/data-source.ts
+```
+
+The query result is printed to stdout using `console.dir`.
+
+---
+
+## Utility commands
+
+### `version`
+
+Prints the locally and globally installed TypeORM version.
+
+```bash
+typeorm version
+```
+
+**Example output:**
+
+```
+Local installed version: 0.3.20
+Global installed TypeORM version: 0.3.20
+```
+
+<Tip>If your local and global versions differ, the CLI may behave unexpectedly. Use the locally installed TypeORM CLI (`npx typeorm` or via `package.json` scripts) to avoid version mismatches.</Tip>

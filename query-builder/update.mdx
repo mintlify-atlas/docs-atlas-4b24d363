@@ -1,0 +1,67 @@
+---
+title: Update query builder
+description: Build and execute UPDATE queries with TypeORM's UpdateQueryBuilder.
+---
+
+`UpdateQueryBuilder` is the most efficient way to update rows in your database. It does not require loading the entity first.
+
+## Basic update
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({ firstName: "Timber", lastName: "Saw" })
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+This executes:
+
+```sql
+UPDATE "user" SET "firstName" = 'Timber', "lastName" = 'Saw' WHERE id = 1
+```
+
+## Raw SQL values
+
+When you need a column value to be a SQL expression, use a function that returns a string:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({
+        firstName: "Timber",
+        lastName: "Saw",
+        age: () => "age + 1",
+    })
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+This is useful for atomic increments and database-side expressions.
+
+<Warning>
+  When using raw SQL function values, ensure all inputs are sanitized. TypeORM does not escape expressions returned from functions.
+</Warning>
+
+## WHERE clause
+
+The `.where()` method works the same as in `SelectQueryBuilder`. You can use `.andWhere()` and `.orWhere()` to build compound conditions.
+
+See [Select query builder](/query-builder/select#where-expressions) for full WHERE documentation, including `Brackets`, `NotBrackets`, and parameter expansion.
+
+## execute
+
+`execute()` runs the query and returns an `UpdateResult` containing `affected` (number of updated rows) and `raw` (driver-specific output).
+
+```typescript
+const result = await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({ firstName: "Timber" })
+    .where("id = :id", { id: 1 })
+    .execute()
+
+console.log(result.affected) // 1
+```

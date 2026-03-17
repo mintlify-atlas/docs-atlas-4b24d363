@@ -1,0 +1,77 @@
+---
+title: Reverting migrations
+description: Roll back the most recently applied TypeORM migration using migration:revert. Each call reverts one migration by executing its down method.
+---
+
+If a migration causes problems you can undo it with `migration:revert`.
+
+## Reverting the last migration
+
+```bash
+typeorm migration:revert -- -d path-to-datasource-config
+```
+
+This calls the `down` method of the most recently executed migration and removes it from the migrations table.
+
+<Note>
+Only the **last** executed migration is reverted per command invocation. To revert multiple migrations, run the command multiple times.
+</Note>
+
+## Reverting multiple migrations
+
+```bash
+# Revert the last 3 migrations one at a time
+typeorm migration:revert -- -d src/data-source.ts
+typeorm migration:revert -- -d src/data-source.ts
+typeorm migration:revert -- -d src/data-source.ts
+```
+
+## TypeScript projects
+
+<Tabs>
+  <Tab title="CommonJS">
+    ```bash
+    npx typeorm-ts-node-commonjs migration:revert -- -d src/data-source.ts
+    ```
+  </Tab>
+  <Tab title="ESM">
+    ```bash
+    npx typeorm-ts-node-esm migration:revert -- -d src/data-source.ts
+    ```
+  </Tab>
+</Tabs>
+
+## CLI options
+
+| Flag | Alias | Default | Description |
+|------|-------|---------|-------------|
+| `--dataSource` | `-d` | — | Path to your `DataSource` file. Required. |
+| `--transaction` | `-t` | `"default"` | Transaction mode: `all`, `each`, or `none`. |
+| `--fake` | `-f` | `false` | Remove from migrations table without executing `down`. |
+
+## Writing a reliable `down` method
+
+Revert only works correctly if the `down` method precisely undoes everything that `up` did:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoring1700000000000 implements MigrationInterface {
+    public async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "title" TO "name"`,
+        )
+    }
+
+    public async down(queryRunner: QueryRunner): Promise<void> {
+        // Exact inverse of up
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "name" TO "title"`,
+        )
+    }
+}
+```
+
+<Warning>
+Some changes are difficult or impossible to revert safely — for example, dropping a column with data. Always write and test your `down` method before deploying.
+</Warning>

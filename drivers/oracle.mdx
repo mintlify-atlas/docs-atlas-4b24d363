@@ -1,0 +1,48 @@
+---
+title: Oracle
+description: Install and configure the Oracle Database driver for TypeORM using oracledb in thin or thick mode.
+---
+
+TypeORM supports Oracle Database via the [oracledb](https://github.com/oracle/node-oracledb) package.
+
+## Installation
+
+```bash
+npm install oracledb
+```
+
+By default, `oracledb` connects in **thin mode**, which does not require Oracle Client libraries. To enable **thick mode** (required for some advanced Oracle features), follow the [oracledb installation guide](https://node-oracledb.readthedocs.io/en/latest/user_guide/installation.html).
+
+## Data source configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "oracle",
+    host: "localhost",
+    port: 1521,
+    username: "your_user",
+    password: "your_password",
+    serviceName: "your_service",
+    synchronize: true,
+    entities: ["src/entities/**/*.ts"],
+})
+```
+
+## Data source options
+
+See the common Data Source Options for shared settings.
+
+| Option | Description |
+|---|---|
+| `sid` | System Identifier (SID) for a specific database instance. For example, `"sales"`. |
+| `serviceName` | Service name for a database service. For example, `"sales.us.example.com"`. |
+
+<Note>
+  Use either `sid` or `serviceName`, not both. `serviceName` is recommended for modern Oracle deployments.
+</Note>
+
+## Column types
+
+`char`, `nchar`, `nvarchar2`, `varchar2`, `long`, `raw`, `long raw`, `number`, `numeric`, `float`, `dec`, `decimal`, `integer`, `int`, `smallint`, `real`, `double precision`, `date`, `timestamp`, `timestamp with time zone`, `timestamp with local time zone`, `interval year to month`, `interval day to second`, `bfile`, `blob`, `clob`, `nclob`, `rowid`, `urowid`

@@ -1,0 +1,155 @@
+---
+title: Relations overview
+description: Understand what relations are in TypeORM, the available relation types, and how to configure options like cascade, eager, lazy, onDelete, and nullable.
+---
+
+## What are relations?
+
+Relations help you work with related entities. TypeORM supports four relation types:
+
+<CardGroup cols={2}>
+  <Card title="One-to-one" icon="link" href="/relations/one-to-one">
+    Entity A contains one instance of B, and B contains one instance of A. Uses `@OneToOne`.
+  </Card>
+  <Card title="Many-to-one / One-to-many" icon="sitemap" href="/relations/many-to-one-one-to-many">
+    Entity A contains multiple instances of B, but B contains only one instance of A. Uses `@ManyToOne` and `@OneToMany`.
+  </Card>
+  <Card title="Many-to-many" icon="diagram-project" href="/relations/many-to-many">
+    Entity A contains multiple instances of B, and B contains multiple instances of A. Uses `@ManyToMany`.
+  </Card>
+  <Card title="Eager and lazy" icon="bolt" href="/relations/eager-and-lazy">
+    Control when related entities are loaded — automatically or on demand.
+  </Card>
+</CardGroup>
+
+## Relation options
+
+All relation decorators accept an options object as their last argument. The following options are available:
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `eager` | `false` | If `true`, the relation is always loaded automatically when using `find*` methods on this entity |
+| `cascade` | `false` | If `true` or an array of cascade types, related objects are inserted/updated automatically |
+| `onDelete` | `"RESTRICT"` | How the foreign key behaves when the referenced object is deleted: `"RESTRICT"`, `"CASCADE"`, or `"SET NULL"` |
+| `nullable` | `true` | Whether the relation column is nullable |
+| `orphanedRowAction` | `"disable"` | What happens to children when a parent is saved without them (requires `cascade: true`) |
+
+### orphanedRowAction values
+
+| Value | Behavior |
+|-------|----------|
+| `"delete"` | Removes orphaned children from the database |
+| `"soft-delete"` | Marks orphaned children as soft-deleted |
+| `"nullify"` | Removes the foreign key from orphaned children |
+| `"disable"` | Keeps orphaned children as-is; you must delete them manually |
+
+## Cascades
+
+Cascades allow related entities to be automatically saved when you save the owning entity.
+
+The `cascade` option accepts a boolean or an array of specific operations:
+
+```typescript
+@ManyToMany((type) => PostCategory, { cascade: true })
+categories: PostCategory[]
+
+// Only cascade inserts
+@ManyToMany((type) => PostDetails, { cascade: ["insert"] })
+details: PostDetails[]
+
+// Cascade inserts and updates
+@ManyToMany((type) => PostInformation, { cascade: ["insert", "update"] })
+informations: PostInformation[]
+```
+
+Available cascade values: `"insert"`, `"update"`, `"remove"`, `"soft-remove"`, `"recover"`.
+
+### Cascade example
+
+With `cascade: true` on a relation, you can save related entities without calling `save` on them separately:
+
+```typescript
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @ManyToMany((type) => Category, (category) => category.questions, {
+        cascade: true,
+    })
+    @JoinTable()
+    categories: Category[]
+}
+```
+
+```typescript
+const category1 = new Category()
+category1.name = "ORMs"
+
+const category2 = new Category()
+category2.name = "Programming"
+
+const question = new Question()
+question.title = "How to ask questions?"
+question.categories = [category1, category2]
+await dataSource.manager.save(question)
+// category1 and category2 are automatically inserted
+```
+
+<Warning>
+Cascades are convenient but can cause unintended writes and security issues if an undesired object ends up on the relation. Use them deliberately.
+</Warning>
+
+## @JoinColumn options
+
+`@JoinColumn` defines which side of a relation holds the foreign key column. It is **required** for `@OneToOne` and optional for `@ManyToOne`.
+
+```typescript
+// Default column name: categoryId
+@ManyToOne(type => Category)
+@JoinColumn()
+category: Category
+
+// Custom column name
+@ManyToOne(type => Category)
+@JoinColumn({ name: "cat_id" })
+category: Category
+
+// Reference a non-primary column
+@ManyToOne(type => Category)
+@JoinColumn({ referencedColumnName: "name" })
+category: Category
+
+// Composite join column
+@ManyToOne(type => Category)
+@JoinColumn([
+    { name: "category_id", referencedColumnName: "id" },
+    { name: "locale_id", referencedColumnName: "locale_id" }
+])
+category: Category
+```
+
+When you set `@JoinColumn`, TypeORM automatically creates a column named `propertyName + referencedColumnName` (e.g., `categoryId`).
+
+## @JoinTable options
+
+`@JoinTable` is used with `@ManyToMany` to describe the junction (join) table. It must be placed on one side of the relation only.
+
+```typescript
+@ManyToMany(type => Category)
+@JoinTable({
+    name: "question_categories",
+    joinColumn: {
+        name: "question",
+        referencedColumnName: "id"
+    },
+    inverseJoinColumn: {
+        name: "category",
+        referencedColumnName: "id"
+    }
+})
+categories: Category[]
+```

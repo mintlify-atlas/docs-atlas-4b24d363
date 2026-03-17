@@ -1,0 +1,143 @@
+---
+title: Relational query builder
+description: Use TypeORM's RelationQueryBuilder to add, remove, set, and load related entities without loading the parent entity first.
+---
+
+`RelationQueryBuilder` lets you work with relation columns directly in the database without loading full entity graphs. This is especially useful when relations contain thousands of records.
+
+## Why use RelationQueryBuilder?
+
+The standard approach to adding a relation loads the parent, pushes the child, then saves:
+
+```typescript
+const post = await postRepository.findOne({
+    where: { id: 1 },
+    relations: { categories: true },
+})
+post.categories.push(category)
+await postRepository.save(post)
+```
+
+`RelationQueryBuilder` achieves the same result with a single, minimal database operation:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .add(category)
+```
+
+## Getting a RelationQueryBuilder
+
+Call `.relation(EntityClass, "relationPropertyName")` on a `DataSource` or `EntityManager`:
+
+```typescript
+dataSource.createQueryBuilder().relation(Post, "categories")
+```
+
+## of
+
+`.of()` specifies the parent entity (or its id) on which the relation operation is performed:
+
+```typescript
+// using an entity instance
+.of(post)
+
+// using a primary key
+.of(1)
+
+// using a composite primary key
+.of({ firstPostId: 1, secondPostId: 3 })
+```
+
+## add — many-to-many / one-to-many
+
+Adds one or more related entities to the relation. Only applies to `many-to-many` and `one-to-many` relations.
+
+```typescript
+// using entity instances
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .add(category)
+
+// using ids
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(1)
+    .add(3)
+
+// using composite ids
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of({ firstPostId: 1, secondPostId: 3 })
+    .add({ firstCategoryId: 2, secondCategoryId: 4 })
+```
+
+## remove — many-to-many / one-to-many
+
+Removes one or more related entities from the relation:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .remove(category)
+```
+
+## set — one-to-one / many-to-one
+
+Sets the relation to a specific entity. Use for `one-to-one` and `many-to-one` relations:
+
+```typescript
+// set the relation
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .set(category)
+
+// unset the relation (set to NULL)
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .set(null)
+```
+
+## Loading related entities
+
+Load relation data for an already-fetched entity:
+
+```typescript
+const post = await dataSource.manager.findOneBy(Post, { id: 1 })
+
+// load many-to-many
+post.categories = await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .loadMany()
+
+// load many-to-one
+post.author = await dataSource
+    .createQueryBuilder()
+    .relation(Post, "user")
+    .of(post)
+    .loadOne()
+```
+
+## Relation method reference
+
+| Method | Relation types | Description |
+|---|---|---|
+| `add(entity)` | many-to-many, one-to-many | Adds a related entity |
+| `remove(entity)` | many-to-many, one-to-many | Removes a related entity |
+| `set(entity \| null)` | one-to-one, many-to-one | Sets or clears the relation |
+| `loadMany()` | many-to-many, one-to-many | Returns an array of related entities |
+| `loadOne()` | one-to-one, many-to-one | Returns the related entity or null |

@@ -1,0 +1,101 @@
+---
+title: "Introduction"
+description: "TypeORM is a TypeScript & JavaScript ORM for Node.js supporting PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, and more."
+---
+
+TypeORM is an [ORM](https://en.wikipedia.org/wiki/Object-relational_mapping) that runs in Node.js, browsers, React Native, Ionic, and Electron. It supports TypeScript and JavaScript (ES2021+) and follows both the [Active Record](/guides/active-record-data-mapper#active-record-pattern) and [Data Mapper](/guides/active-record-data-mapper#data-mapper-pattern) patterns.
+
+## Why TypeORM?
+
+<CardGroup cols={2}>
+  <Card title="Type-safe queries" icon="shield-check">
+    Full TypeScript support with decorator-based entity definitions and type-safe query building
+  </Card>
+  <Card title="Multi-database" icon="database">
+    Supports PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, SAP HANA, and more
+  </Card>
+  <Card title="Two patterns" icon="diagram-project">
+    Choose Active Record for simplicity or Data Mapper for separation of concerns — both are first-class citizens
+  </Card>
+  <Card title="Auto migrations" icon="arrows-rotate">
+    Generate database migrations automatically from your entity changes
+  </Card>
+</CardGroup>
+
+## Core Concepts
+
+<CardGroup cols={2}>
+  <Card title="DataSource" icon="plug" href="/data-source/overview">
+    The entry point that manages your database connection and configuration
+  </Card>
+  <Card title="Entities" icon="table" href="/entity/entities">
+    TypeScript classes decorated with `@Entity()` that map to database tables
+  </Card>
+  <Card title="Repository" icon="folder" href="/entity-manager/working-with-repository">
+    Per-entity class for performing CRUD operations
+  </Card>
+  <Card title="QueryBuilder" icon="magnifying-glass" href="/query-builder/select">
+    Fluent API for constructing complex SQL queries programmatically
+  </Card>
+  <Card title="Migrations" icon="code-branch" href="/migrations/why">
+    Version-controlled, repeatable schema changes for production databases
+  </Card>
+  <Card title="Relations" icon="link" href="/relations/overview">
+    Define one-to-one, one-to-many, and many-to-many relationships between entities
+  </Card>
+</CardGroup>
+
+## Quick Example
+
+```typescript
+import "reflect-metadata"
+import { DataSource, Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @Column({ unique: true })
+    email: string
+}
+
+const AppDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "user",
+    password: "password",
+    database: "mydb",
+    entities: [User],
+    synchronize: true, // only in development
+})
+
+await AppDataSource.initialize()
+
+const userRepository = AppDataSource.getRepository(User)
+
+const user = userRepository.create({ name: "Alice", email: "alice@example.com" })
+await userRepository.save(user)
+
+const users = await userRepository.find()
+console.log(users)
+```
+
+<Note>
+  Always set `synchronize: false` in production and use [migrations](/migrations/why) to manage schema changes safely.
+</Note>
+
+## Get Started
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/getting-started/installation">
+    Install TypeORM and configure your TypeScript project
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
+    Build your first TypeORM application in minutes
+  </Card>
+</CardGroup>

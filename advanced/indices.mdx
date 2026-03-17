@@ -1,0 +1,161 @@
+---
+title: Indices
+description: Create database indices with the @Index decorator in TypeORM. Covers single-column, unique, composite, spatial, full-text, and concurrent indices, plus disabling sync for custom indices.
+---
+
+TypeORM lets you define database indices directly in your entity classes using the `@Index` decorator.
+
+## Single-column index
+
+Apply `@Index` above or below `@Column` to create an index on that column:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, Index } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Index()
+    @Column()
+    firstName: string
+
+    @Column()
+    @Index()
+    lastName: string
+}
+```
+
+### Named index
+
+```typescript
+@Index("name1-idx")
+@Column()
+firstName: string
+```
+
+## Unique index
+
+Pass `{ unique: true }` in the options object:
+
+```typescript
+@Index({ unique: true })
+@Column()
+firstName: string
+```
+
+<Note>
+CockroachDB stores unique indices as `UNIQUE` constraints.
+</Note>
+
+## Composite index
+
+Place `@Index` on the entity class itself and list the column property names:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, Index } from "typeorm"
+
+@Entity()
+@Index(["firstName", "lastName"])
+@Index(["firstName", "middleName", "lastName"], { unique: true })
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    middleName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+## Spatial index
+
+MySQL, CockroachDB, and PostgreSQL (with PostGIS) support spatial indices.
+
+<Tabs>
+  <Tab title="MySQL">
+    Use `{ spatial: true }` on a column with a spatial type (`geometry`, `point`, `linestring`, `polygon`, etc.):
+
+    ```typescript
+    @Entity()
+    export class Thing {
+        @Column("point")
+        @Index({ spatial: true })
+        point: string
+    }
+    ```
+  </Tab>
+  <Tab title="PostgreSQL (PostGIS)">
+    Use `{ spatial: true }` on a geometry or geography column:
+
+    ```typescript
+    export interface Geometry {
+        type: "Point"
+        coordinates: [Number, Number]
+    }
+
+    @Entity()
+    export class Thing {
+        @Column("geometry", {
+            spatialFeatureType: "Point",
+            srid: 4326,
+        })
+        @Index({ spatial: true })
+        point: Geometry
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Concurrent index creation
+
+PostgreSQL allows creating and dropping indices `CONCURRENTLY` to avoid an `ACCESS EXCLUSIVE` lock. To use this:
+
+1. Set `migrationsTransactionMode: "none"` in your `DataSource` (concurrent index operations cannot run inside a transaction).
+2. Add `{ concurrent: true }` to the `@Index` decorator:
+
+```typescript
+@Index(["firstName", "middleName", "lastName"], { concurrent: true })
+```
+
+## Index type
+
+Specify a custom index type with the `type` property (PostgreSQL only):
+
+```typescript
+@Index({ type: 'hash' })
+```
+
+If `spatial: true` is also set, the `type` field is ignored.
+
+## Disabling synchronization for custom indices
+
+TypeORM cannot automatically synchronize some index definitions (such as `lower()` expressions or `pg_trgm` indices). Create these manually in a migration and tell TypeORM to ignore them during sync:
+
+```sql
+-- Create the index manually in a migration
+CREATE INDEX "POST_NAME_INDEX" ON "post" (lower("name"))
+```
+
+```typescript
+// Prevent TypeORM from dropping it on next schema sync
+@Entity()
+@Index("POST_NAME_INDEX", { synchronize: false })
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+}
+```
+
+<Warning>
+Without `{ synchronize: false }`, TypeORM will drop any index it does not recognise in the entity metadata on the next schema sync or migration generation.
+</Warning>

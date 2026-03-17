@@ -1,0 +1,207 @@
+---
+title: Options
+description: Complete reference for all DataSource configuration options.
+---
+
+`DataSourceOptions` is the configuration object passed to the `DataSource` constructor. The available options vary by database type, but all types share a set of common options described below.
+
+## Common options
+
+<ParamField path="options.type" type="string" required>
+  The database engine to use. This is the only required option.
+
+  Accepted values: `"mysql"`, `"postgres"`, `"cockroachdb"`, `"sap"`, `"spanner"`, `"mariadb"`, `"cordova"`, `"react-native"`, `"nativescript"`, `"sqljs"`, `"oracle"`, `"mssql"`, `"mongodb"`, `"aurora-mysql"`, `"aurora-postgres"`, `"expo"`, `"better-sqlite3"`, `"capacitor"`.
+</ParamField>
+
+<ParamField path="options.host" type="string">
+  Database server hostname. Defaults to `"localhost"` for most drivers.
+</ParamField>
+
+<ParamField path="options.port" type="number">
+  Database server port. Defaults vary by driver (e.g. `3306` for MySQL, `5432` for PostgreSQL).
+</ParamField>
+
+<ParamField path="options.username" type="string">
+  Database user name.
+</ParamField>
+
+<ParamField path="options.password" type="string">
+  Database user password.
+</ParamField>
+
+<ParamField path="options.database" type="string">
+  Name of the database (or schema) to connect to.
+</ParamField>
+
+<ParamField path="options.entities" type="array">
+  Entities or entity schemas to register with this data source. Accepts entity classes, entity schema class instances, and directory glob patterns.
+
+  ```typescript
+  entities: [Post, Category, "entities/*.js", "modules/**/entities/*.js"]
+  ```
+</ParamField>
+
+<ParamField path="options.migrations" type="array">
+  Migration classes or directory glob patterns to register with this data source.
+
+  ```typescript
+  migrations: [InitialMigration, "migrations/**/*{.js,.ts}"]
+  ```
+</ParamField>
+
+<ParamField path="options.subscribers" type="array">
+  Subscriber classes or directory glob patterns to register with this data source.
+
+  ```typescript
+  subscribers: [PostSubscriber, "subscribers/**/*{.js,.ts}"]
+  ```
+</ParamField>
+
+## Schema management
+
+<ParamField path="options.synchronize" type="boolean" default="false">
+  When `true`, TypeORM automatically alters the database schema on every application start to match the registered entities.
+
+  <Warning>
+    Never enable `synchronize` in production. It can silently drop columns or data. Use migrations instead.
+  </Warning>
+</ParamField>
+
+<ParamField path="options.dropSchema" type="boolean" default="false">
+  Drops the entire schema every time the data source is initialized.
+
+  <Warning>
+    Destructive in any environment. Only useful for isolated test runs.
+  </Warning>
+</ParamField>
+
+<ParamField path="options.migrationsRun" type="boolean" default="false">
+  When `true`, automatically runs all pending migrations during `initialize()`.
+</ParamField>
+
+<ParamField path="options.migrationsTableName" type="string" default="migrations">
+  Name of the table that stores the migration execution history.
+</ParamField>
+
+<ParamField path="options.migrationsTransactionMode" type="string" default="all">
+  Controls how transactions wrap migration execution.
+
+  - `"all"` — all migrations run in a single transaction.
+  - `"none"` — no transaction wrapping.
+  - `"each"` — each migration runs in its own transaction.
+</ParamField>
+
+<ParamField path="options.metadataTableName" type="string" default="typeorm_metadata">
+  Name of the internal table TypeORM uses to store metadata about views and other objects.
+</ParamField>
+
+## Logging
+
+<ParamField path="options.logging" type="boolean | string[]" default="false">
+  Enables query and/or error logging. Pass `true` to enable all logs, or an array of log categories.
+
+  ```typescript
+  logging: ["query", "error", "schema", "warn", "info", "log"]
+  ```
+</ParamField>
+
+<ParamField path="options.logger" type="string | Logger" default="advanced-console">
+  Logger implementation used for output.
+
+  Built-in values: `"advanced-console"`, `"formatted-console"`, `"simple-console"`, `"file"`.
+
+  You can also provide a class that implements the `Logger` interface.
+</ParamField>
+
+<ParamField path="options.maxQueryExecutionTime" type="number">
+  Log any query whose execution time (in milliseconds) exceeds this threshold. Useful for identifying slow queries without enabling full query logging.
+</ParamField>
+
+## Naming and prefixes
+
+<ParamField path="options.namingStrategy" type="NamingStrategyInterface">
+  Custom naming strategy that controls how tables and columns are named in the database. Defaults to `DefaultNamingStrategy` (snake_case).
+</ParamField>
+
+<ParamField path="options.entityPrefix" type="string">
+  Prefix applied to all table and collection names for this data source. Useful when multiple applications share a single database.
+</ParamField>
+
+<ParamField path="options.entitySkipConstructor" type="boolean" default="false">
+  When `true`, TypeORM skips calling entity constructors when hydrating entities from the database. Private properties and default values set in constructors will not work as expected when this option is enabled.
+</ParamField>
+
+## Connection pool
+
+<ParamField path="options.poolSize" type="number">
+  Maximum number of active connections in the pool. The default varies by driver.
+</ParamField>
+
+<ParamField path="options.extra" type="object">
+  Additional options passed directly to the underlying database driver. Use this to configure driver-specific settings not exposed by TypeORM.
+
+  ```typescript
+  extra: {
+    connectionLimit: 10
+  }
+  ```
+</ParamField>
+
+## Caching
+
+<ParamField path="options.cache" type="boolean | CacheOptions">
+  Enables query result caching. Pass `true` to use the default in-memory cache, or an options object to configure a custom cache provider (e.g. Redis).
+</ParamField>
+
+## Where clause behavior
+
+<ParamField path="options.isolateWhereStatements" type="boolean" default="false">
+  When `true`, each `.where()` expression is automatically wrapped in parentheses, preventing unintended AND/OR precedence issues.
+
+  ```typescript
+  // Without isolateWhereStatements:
+  // WHERE user.firstName = ? OR user.lastName = ?
+
+  // With isolateWhereStatements:
+  // WHERE (user.firstName = ? OR user.lastName = ?)
+  ```
+</ParamField>
+
+<ParamField path="options.invalidWhereValuesBehavior" type="object">
+  Controls how `null` and `undefined` values are treated in high-level `find` and repository operations.
+
+  ```typescript
+  invalidWhereValuesBehavior: {
+      null: "ignore" | "sql-null" | "throw",    // default: "throw"
+      undefined: "ignore" | "throw",             // default: "throw"
+  }
+  ```
+
+  - `null: "ignore"` — skips properties with a `null` value.
+  - `null: "sql-null"` — converts `null` to a `IS NULL` SQL condition.
+  - `null: "throw"` — throws a `TypeORMError` (default).
+  - `undefined: "ignore"` — skips properties with an `undefined` value.
+  - `undefined: "throw"` — throws a `TypeORMError` (default).
+
+  See [Null and undefined handling](/data-source/null-and-undefined-handling) for details.
+</ParamField>
+
+## Example configuration
+
+A typical MySQL data source configuration:
+
+```typescript
+{
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    logging: true,
+    synchronize: true,
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+    subscribers: [__dirname + "/subscribers/**/*{.js,.ts}"],
+    migrations: [__dirname + "/migrations/**/*{.js,.ts}"]
+}
+```

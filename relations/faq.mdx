@@ -1,0 +1,195 @@
+---
+title: Relations FAQ
+description: Answers to common questions about TypeORM relations, including self-referencing relations, loading relation IDs, avoiding property initializers, and circular import issues.
+---
+
+<AccordionGroup>
+
+  <Accordion title="How do I create a self-referencing relation?">
+    Self-referencing relations are relations that point to the same entity. They are useful for tree-like structures such as category hierarchies.
+
+    ```typescript
+    import {
+        Entity,
+        PrimaryGeneratedColumn,
+        Column,
+        ManyToOne,
+        OneToMany,
+    } from "typeorm"
+
+    @Entity()
+    export class Category {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        title: string
+
+        @Column()
+        text: string
+
+        @ManyToOne((type) => Category, (category) => category.childCategories)
+        parentCategory: Category
+
+        @OneToMany((type) => Category, (category) => category.parentCategory)
+        childCategories: Category[]
+    }
+    ```
+
+    Self-referencing relations are regular relations — the only difference is that both sides point to the same entity class.
+  </Accordion>
+
+  <Accordion title="How do I get the relation ID without loading the related entity?">
+    When you load an entity without joining its relation, the related entity's ID is not available by default:
+
+    ```javascript
+    User { id: 1, name: "Umed" }
+    // profileId is not present
+    ```
+
+    To access the foreign key value without loading the full relation, add an explicit `@Column` property with the same name as the foreign key column:
+
+    ```typescript
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+
+        @Column({ nullable: true })
+        profileId: number
+
+        @OneToOne((type) => Profile)
+        @JoinColumn()
+        profile: Profile
+    }
+    ```
+
+    Now when you load a user, `profileId` is included:
+
+    ```javascript
+    User { id: 1, name: "Umed", profileId: 1 }
+    ```
+  </Accordion>
+
+  <Accordion title="How do I load relations in entities?">
+    The simplest way is to use the `relations` option in `FindOptions`:
+
+    ```typescript
+    const users = await dataSource.getRepository(User).find({
+        relations: {
+            profile: true,
+            photos: true,
+            videos: true,
+        },
+    })
+    ```
+
+    For more flexibility, use `QueryBuilder`:
+
+    ```typescript
+    const user = await dataSource
+        .getRepository(User)
+        .createQueryBuilder("user")
+        .leftJoinAndSelect("user.profile", "profile")
+        .leftJoinAndSelect("user.photos", "photo")
+        .leftJoinAndSelect("user.videos", "video")
+        .getMany()
+    ```
+
+    With `QueryBuilder` you can use `innerJoinAndSelect`, add conditions, apply ordering, and more.
+  </Accordion>
+
+  <Accordion title="Why should I avoid initializing relation properties?">
+    Initializing relation arrays (e.g., `categories: Category[] = []`) causes unexpected behavior when saving.
+
+    When TypeORM loads an entity with an initializer, the property is set to `[]` even before you load related data. When you then call `save`, TypeORM interprets `[]` as "all relations were removed" and detaches all previously associated records.
+
+    ```typescript
+    // Problematic
+    @ManyToMany((type) => Category, (category) => category.questions)
+    @JoinTable()
+    categories: Category[] = [] // <-- do not do this
+    ```
+
+    ```typescript
+    // Safe
+    @ManyToMany((type) => Category, (category) => category.questions)
+    @JoinTable()
+    categories: Category[]
+    ```
+
+    The same rule applies to constructors — do not initialize relation properties inside constructors either.
+  </Accordion>
+
+  <Accordion title="How do I disable the foreign key constraint for a relation?">
+    For performance reasons, you may want a logical relation without a database-level foreign key constraint. Use the `createForeignKeyConstraints` option:
+
+    ```typescript
+    import { Entity, PrimaryColumn, Column, ManyToOne } from "typeorm"
+    import { Person } from "./Person"
+
+    @Entity()
+    export class ActionLog {
+        @PrimaryColumn()
+        id: number
+
+        @Column()
+        date: Date
+
+        @Column()
+        action: string
+
+        @ManyToOne((type) => Person, {
+            createForeignKeyConstraints: false,
+        })
+        person: Person
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="How do I avoid circular import errors in ESM?">
+    When two entities import each other for a many-to-many relation, you can get circular dependency errors. Use `import type` to import the type without generating JavaScript import code, and pass the entity name as a string to the relation decorator:
+
+    ```typescript
+    // Action.ts
+    import { Entity, PrimaryColumn, Column, ManyToMany } from "typeorm"
+    import type { Person } from "./Person"
+
+    @Entity()
+    export class ActionLog {
+        @PrimaryColumn()
+        id: number
+
+        @Column()
+        date: Date
+
+        @Column()
+        action: string
+
+        @ManyToMany("Person", (person: Person) => person.id)
+        person: Person
+    }
+    ```
+
+    ```typescript
+    // Person.ts
+    import { Entity, PrimaryColumn, ManyToMany } from "typeorm"
+    import type { ActionLog } from "./Action"
+
+    @Entity()
+    export class Person {
+        @PrimaryColumn()
+        id: number
+
+        @ManyToMany("ActionLog", (actionLog: ActionLog) => actionLog.id)
+        log: ActionLog
+    }
+    ```
+
+    By passing the entity name as a string (`"Person"`, `"ActionLog"`) instead of a class reference, the decorator avoids a runtime import, breaking the circular dependency.
+  </Accordion>
+
+</AccordionGroup>

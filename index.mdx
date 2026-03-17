@@ -1,97 +1,199 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "TypeORM"
+description: "The TypeScript & JavaScript ORM for Node.js. Supports PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, and more."
 ---
 
-## Setting up
-
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/getting-started/quickstart">
+    Get up and running with TypeORM in minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/getting-started/installation">
+    Install TypeORM and configure your first data source
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Entities" icon="table" href="/entity/entities">
+    Define your database models with TypeScript decorators
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Query Builder" icon="magnifying-glass" href="/query-builder/select">
+    Build complex SQL queries with an elegant fluent API
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What is TypeORM?
 
-Everything you need to create world-class documentation.
+TypeORM is an [ORM](https://en.wikipedia.org/wiki/Object-relational_mapping) that runs in Node.js, browsers, React Native, Ionic, and Electron. It supports TypeScript and JavaScript (ES2021+).
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+TypeORM supports more databases than any other JavaScript/TypeScript ORM: PostgreSQL, MySQL, MariaDB, SQLite, Microsoft SQL Server, Oracle, SAP HANA, Google Spanner, CockroachDB, and MongoDB.
 
-## Need inspiration?
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    age: number
+}
+```
+
+## Key Features
+
+<CardGroup cols={3}>
+  <Card title="Active Record & Data Mapper" icon="diagram-project">
+    Choose the pattern that fits your architecture — both are fully supported
+  </Card>
+  <Card title="Multi-Database Support" icon="database">
+    PostgreSQL, MySQL, SQLite, SQL Server, Oracle, MongoDB, and more
+  </Card>
+  <Card title="TypeScript First" icon="code">
+    Full TypeScript support with decorator-based entity definitions
+  </Card>
+  <Card title="Powerful Query Builder" icon="filter">
+    Build complex queries programmatically with full type safety
+  </Card>
+  <Card title="Automatic Migrations" icon="arrows-rotate">
+    Generate migrations automatically from your entity changes
+  </Card>
+  <Card title="Relations" icon="link">
+    One-to-one, one-to-many, many-to-many with eager and lazy loading
+  </Card>
+</CardGroup>
+
+## Choose your pattern
+
+TypeORM supports both the [Active Record](/guides/active-record-data-mapper#active-record-pattern) and [Data Mapper](/guides/active-record-data-mapper#data-mapper-pattern) patterns. Choose based on your preference and project size.
+
+<Tabs>
+  <Tab title="Data Mapper (recommended)">
+    The Data Mapper pattern separates your business logic from database operations. Entities are plain objects; repositories handle persistence.
+
+    ```typescript
+    // Entity definition
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+    }
+
+    // Usage via repository
+    const userRepository = AppDataSource.getRepository(User)
+    const user = await userRepository.findOneBy({ id: 1 })
+    await userRepository.save({ ...user, name: "Updated" })
+    ```
+  </Tab>
+  <Tab title="Active Record">
+    Active Record embeds data access methods directly on your entity classes — ideal for simpler applications.
+
+    ```typescript
+    // Entity extends BaseEntity
+    @Entity()
+    export class User extends BaseEntity {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+    }
+
+    // Usage directly on the model
+    const user = await User.findOneBy({ id: 1 })
+    user.name = "Updated"
+    await user.save()
+    ```
+  </Tab>
+</Tabs>
+
+## Supported Databases
+
+<CardGroup cols={4}>
+  <Card title="PostgreSQL" icon="elephant" href="/drivers/postgres" />
+  <Card title="MySQL / MariaDB" icon="database" href="/drivers/mysql" />
+  <Card title="SQLite" icon="hard-drive" href="/drivers/sqlite" />
+  <Card title="SQL Server" icon="server" href="/drivers/microsoft-sqlserver" />
+  <Card title="MongoDB" icon="leaf" href="/drivers/mongodb" />
+  <Card title="Oracle" icon="circle-o" href="/drivers/oracle" />
+  <Card title="Google Spanner" icon="cloud" href="/drivers/google-spanner" />
+  <Card title="SAP HANA" icon="building" href="/drivers/sap-hana" />
+</CardGroup>
+
+## Get Started
+
+<Steps>
+  <Step title="Install TypeORM">
+    ```bash
+    npm install typeorm reflect-metadata
+    ```
+  </Step>
+  <Step title="Install a database driver">
+    ```bash npm
+    npm install pg          # PostgreSQL
+    npm install mysql2      # MySQL/MariaDB
+    npm install better-sqlite3  # SQLite
+    ```
+  </Step>
+  <Step title="Create a DataSource">
+    ```typescript data-source.ts
+    import { DataSource } from "typeorm"
+
+    export const AppDataSource = new DataSource({
+        type: "postgres",
+        host: "localhost",
+        port: 5432,
+        username: "user",
+        password: "password",
+        database: "mydb",
+        entities: ["src/entity/**/*.ts"],
+        migrations: ["src/migration/**/*.ts"],
+        synchronize: false,
+    })
+    ```
+  </Step>
+  <Step title="Define an entity">
+    ```typescript src/entity/User.ts
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+
+        @Column({ unique: true })
+        email: string
+    }
+    ```
+  </Step>
+  <Step title="Run your app">
+    ```typescript index.ts
+    import "reflect-metadata"
+    import { AppDataSource } from "./data-source"
+
+    AppDataSource.initialize()
+        .then(async () => {
+            const user = AppDataSource.getRepository(User).create({
+                name: "Alice",
+                email: "alice@example.com",
+            })
+            await AppDataSource.getRepository(User).save(user)
+            console.log("User saved:", user.id)
+        })
+        .catch(console.error)
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Set `synchronize: true` only in development. In production, always use [migrations](/migrations/why) to manage schema changes safely.
+</Note>

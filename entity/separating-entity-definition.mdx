@@ -1,0 +1,296 @@
+---
+title: Separating entity definition
+description: Use EntitySchema to define TypeORM entities and their columns in separate schema files instead of using decorators on classes.
+---
+
+## EntitySchema approach
+
+By default, TypeORM entities are defined using decorators directly on classes. The `EntitySchema` API provides an alternative: define the entity structure in a separate schema object, decoupled from the class itself.
+
+## Basic schema definition
+
+```typescript
+import { EntitySchema } from "typeorm"
+
+export const CategoryEntity = new EntitySchema({
+    name: "category",
+    columns: {
+        id: {
+            type: Number,
+            primary: true,
+            generated: true,
+        },
+        name: {
+            type: String,
+        },
+    },
+})
+```
+
+## Schema with relations
+
+```typescript
+import { EntitySchema } from "typeorm"
+
+export const PostEntity = new EntitySchema({
+    name: "post",
+    columns: {
+        id: {
+            type: Number,
+            primary: true,
+            generated: true,
+        },
+        title: {
+            type: String,
+        },
+        text: {
+            type: String,
+        },
+    },
+    relations: {
+        categories: {
+            type: "many-to-many",
+            target: "category", // refers to CategoryEntity
+        },
+    },
+})
+```
+
+## Complex schema
+
+Schemas support indices, unique constraints, check constraints, and foreign keys:
+
+```typescript
+import { EntitySchema } from "typeorm"
+
+export const PersonSchema = new EntitySchema({
+    name: "person",
+    columns: {
+        id: {
+            primary: true,
+            type: "int",
+            generated: "increment",
+        },
+        firstName: {
+            type: String,
+            length: 30,
+        },
+        lastName: {
+            type: String,
+            length: 50,
+            nullable: false,
+        },
+        age: {
+            type: Number,
+            nullable: false,
+        },
+    },
+    checks: [
+        { expression: `"firstName" <> 'John' AND "lastName" <> 'Doe'` },
+        { expression: `"age" > 18` },
+    ],
+    indices: [
+        {
+            name: "IDX_TEST",
+            unique: true,
+            columns: ["firstName", "lastName"],
+        },
+    ],
+    uniques: [
+        {
+            name: "UNIQUE_TEST",
+            columns: ["firstName", "lastName"],
+        },
+    ],
+})
+```
+
+## Type-safe schemas
+
+Define a TypeScript interface for your entity and pass it as a generic to `EntitySchema` to get full type checking:
+
+```typescript
+import { EntitySchema } from "typeorm"
+
+export interface Category {
+    id: number
+    name: string
+}
+
+export const CategoryEntity = new EntitySchema<Category>({
+    name: "category",
+    columns: {
+        id: {
+            type: Number,
+            primary: true,
+            generated: true,
+        },
+        name: {
+            type: String,
+        },
+    },
+})
+```
+
+## Extending schemas
+
+Unlike the decorator approach (which uses class inheritance), schemas use the spread operator to compose shared column definitions:
+
+```typescript
+import { EntitySchemaColumnOptions } from "typeorm"
+
+export const BaseColumnSchemaPart = {
+    id: {
+        type: Number,
+        primary: true,
+        generated: true,
+    } as EntitySchemaColumnOptions,
+    createdAt: {
+        name: "created_at",
+        type: "timestamp with time zone",
+        createDate: true,
+    } as EntitySchemaColumnOptions,
+    updatedAt: {
+        name: "updated_at",
+        type: "timestamp with time zone",
+        updateDate: true,
+    } as EntitySchemaColumnOptions,
+}
+```
+
+Use the spread operator in your schemas:
+
+```typescript
+export const CategoryEntity = new EntitySchema<Category>({
+    name: "category",
+    columns: {
+        ...BaseColumnSchemaPart,
+        // CategoryEntity now has id, createdAt, updatedAt plus:
+        name: {
+            type: String,
+        },
+    },
+})
+```
+
+## Embedded entities in schemas
+
+```typescript
+export interface Name {
+    first: string
+    last: string
+}
+
+export const NameEntitySchema = new EntitySchema<Name>({
+    name: "name",
+    columns: {
+        first: { type: "varchar" },
+        last: { type: "varchar" },
+    },
+})
+
+export interface User {
+    id: string
+    name: Name
+    isActive: boolean
+}
+
+export const UserEntitySchema = new EntitySchema<User>({
+    name: "user",
+    columns: {
+        id: {
+            primary: true,
+            generated: "uuid",
+            type: "uuid",
+        },
+        isActive: {
+            type: "boolean",
+        },
+    },
+    embeddeds: {
+        name: {
+            schema: NameEntitySchema,
+            prefix: "name_",
+        },
+    },
+})
+```
+
+## Single table inheritance with schemas
+
+To use single table inheritance:
+
+1. Add the `inheritance` option to the **parent** schema, specifying the pattern and discriminator column
+2. Set `type: "entity-child"` on all **child** schemas and spread the parent's columns
+
+```typescript
+// entity.ts
+export abstract class Base {
+    id!: number
+    type!: string
+    createdAt!: Date
+    updatedAt!: Date
+}
+
+export class A extends Base {
+    constructor(public a: boolean) { super() }
+}
+
+export class B extends Base {
+    constructor(public b: number) { super() }
+}
+```
+
+```typescript
+// schema.ts
+const BaseSchema = new EntitySchema<Base>({
+    target: Base,
+    name: "Base",
+    columns: {
+        id: { type: Number, primary: true, generated: "increment" },
+        type: { type: String },
+        createdAt: { type: Date, createDate: true },
+        updatedAt: { type: Date, updateDate: true },
+    },
+    inheritance: {
+        pattern: "STI",
+        column: "type",
+    },
+})
+
+const ASchema = new EntitySchema<A>({
+    target: A,
+    name: "A",
+    type: "entity-child",
+    discriminatorValue: "my-custom-discriminator-value-for-A",
+    columns: {
+        ...BaseSchema.options.columns,
+        a: { type: Boolean },
+    },
+})
+
+const BSchema = new EntitySchema<B>({
+    target: B,
+    name: "B",
+    type: "entity-child",
+    discriminatorValue: undefined, // defaults to class name "B"
+    columns: {
+        ...BaseSchema.options.columns,
+        b: { type: Number },
+    },
+})
+```
+
+## Querying and inserting with schemas
+
+Use schemas with repositories exactly as you would with decorator-based entities:
+
+```typescript
+// Query data
+const categoryRepository = dataSource.getRepository<Category>(CategoryEntity)
+const category = await categoryRepository.findOneBy({ id: 1 }) // properly typed
+
+// Insert new data
+const categoryDTO = { name: "new category" }
+const newCategory = await categoryRepository.save(categoryDTO)
+```

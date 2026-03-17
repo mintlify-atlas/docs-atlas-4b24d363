@@ -1,0 +1,118 @@
+---
+title: Supported platforms
+description: Overview of the platforms supported by TypeORM, including Node.js, browsers, and mobile frameworks like React Native, Ionic, Cordova, Expo, and NativeScript.
+---
+
+## Node.js
+
+TypeORM is compatible with **Node.js 20 and above**. Each commit is tested against Node.js 20 and 24.
+
+## Browser
+
+You can use TypeORM in the browser using [sql.js](https://sql.js.org).
+
+### Webpack configuration
+
+The TypeORM package includes a browser-compatible build in the `browser/` folder, compiled as an ES2015 module. Because Webpack support for Node.js and the browser is handled differently since TypeORM 0.1.7, you need to use the `NormalModuleReplacementPlugin` to load the browser build:
+
+```javascript
+plugins: [
+    // ... your existing plugins
+    new webpack.NormalModuleReplacementPlugin(/typeorm$/, function (result) {
+        result.request = result.request.replace(/typeorm/, "typeorm/browser");
+    }),
+    new webpack.ProvidePlugin({
+      'window.SQL': 'sql.js/dist/sql-wasm.js'
+    })
+]
+```
+
+Make sure the [sql-wasm.wasm file](https://github.com/sql-js/sql.js/blob/master/README.md#downloadingusing) is present in your public path.
+
+### Data source configuration for browsers
+
+```typescript
+new DataSource({
+    type: "sqljs",
+    entities: [Photo],
+    synchronize: true,
+})
+```
+
+### Including reflect-metadata
+
+In your main HTML page, include `reflect-metadata` before any TypeORM code:
+
+```html
+<script src="./node_modules/reflect-metadata/Reflect.js"></script>
+```
+
+## Capacitor
+
+See the [Using TypeORM with the Capacitor driver type](https://github.com/capacitor-community/sqlite/blob/master/docs/TypeORM-Usage-From-5.6.0.md) guide in the official Capacitor documentation.
+
+## Cordova / Ionic
+
+TypeORM runs on Cordova and Ionic apps using the [cordova-sqlite-storage](https://github.com/litehelpers/Cordova-sqlite-storage) plugin.
+
+- Cordova example: [typeorm/cordova-example](https://github.com/typeorm/cordova-example)
+- Ionic example: [typeorm/ionic-example](https://github.com/typeorm/ionic-example)
+
+<Warning>
+Ionic requires a custom Webpack configuration file. See the Ionic example for the required changes.
+
+Transactions are not supported when using the `cordova-sqlite-storage` plugin. See [Cordova SQLite limitations](https://github.com/storesafe/cordova-sqlite-storage#other-limitations) for details.
+</Warning>
+
+## Expo
+
+TypeORM runs on Expo apps using the [Expo SQLite API](https://docs.expo.io/versions/latest/sdk/sqlite/).
+
+See the example at [typeorm/expo-example](https://github.com/typeorm/expo-example).
+
+## NativeScript
+
+TypeORM supports NativeScript 4.x and above using the [nativescript-sqlite](https://market.nativescript.org/plugins/nativescript-sqlite) plugin.
+
+<Steps>
+  <Step title="Install Webpack">
+    ```bash
+    tns install webpack
+    ```
+  </Step>
+  <Step title="Add the SQLite plugin">
+    ```bash
+    tns plugin add nativescript-sqlite
+    ```
+  </Step>
+  <Step title="Configure your DataSource">
+    ```typescript
+    import driver from "nativescript-sqlite"
+
+    const dataSource = new DataSource({
+        database: "test.db",
+        type: "nativescript",
+        driver,
+        entities: [Todo],
+        logging: true,
+    })
+    ```
+  </Step>
+  <Step title="Run with the bundle flag">
+    ```bash
+    tns run --bundle
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+Using Webpack is required with NativeScript. The `typeorm/browser` package is ES7 code with `import/export` syntax and cannot run unbundled.
+</Warning>
+
+See this [NativeScript Vue + TypeORM example](https://github.com/championswimmer/nativescript-vue-typeorm-sample) for a working reference.
+
+## React Native
+
+TypeORM runs on React Native apps using the [react-native-sqlite-storage](https://github.com/andpor/react-native-sqlite-storage) plugin.
+
+See the example at [typeorm/react-native-example](https://github.com/typeorm/react-native-example).

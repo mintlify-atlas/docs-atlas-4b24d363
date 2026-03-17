@@ -1,0 +1,212 @@
+---
+title: Performance and optimization
+description: Improve TypeORM application performance with efficient query building, indexing, lazy vs eager loading, caching, and pagination strategies.
+---
+
+Common performance challenges with ORM layers include unnecessary data retrieval, the N+1 query problem, and underuse of database features like indexing and caching. This page covers practical techniques to address each.
+
+## Efficient query building
+
+### Avoiding the N+1 query problem
+
+The N+1 problem occurs when your code issues one query to fetch a list of entities, then a separate query for each entity's relation. Use `leftJoinAndSelect` or `innerJoinAndSelect` to load relations in a single query:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .leftJoinAndSelect("user.posts", "post")
+    .getMany()
+```
+
+### Use `getRawMany()` for aggregate or projection queries
+
+When you don't need full entity objects, `getRawMany()` avoids the overhead of TypeORM's entity hydration:
+
+```typescript
+const rawPosts = await dataSource
+    .getRepository(Post)
+    .createQueryBuilder("post")
+    .select("post.title, post.createdAt")
+    .getRawMany()
+```
+
+### Select only the columns you need
+
+Reduce data transfer and memory usage by selecting specific fields:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .select(["user.name", "user.email"])
+    .getMany()
+```
+
+## Indexing
+
+Indexes reduce the amount of data the database must scan to satisfy a query. Define them with the `@Index` decorator:
+
+```typescript
+import { Entity, Column, Index } from "typeorm"
+
+@Entity()
+@Index(["firstName", "lastName"]) // composite index
+export class User {
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+For a unique index:
+
+```typescript
+@Index(["email"], { unique: true })
+```
+
+See the [Indices reference](/advanced/indices) for full options including spatial, concurrent, and custom-type indices.
+
+## Lazy vs eager loading
+
+TypeORM provides two strategies for loading entity relations.
+
+<Tabs>
+  <Tab title="Lazy loading">
+    Relation data is loaded on demand when you access the property. This reduces initial query cost but can lead to the N+1 problem if not managed carefully.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @OneToMany(() => Post, (post) => post.user, { lazy: true })
+        posts: Promise<Post[]>
+    }
+    ```
+
+    Accessing the relation triggers a database query:
+
+    ```typescript
+    const user = await userRepository.findOne({ where: { id: userId } })
+    const posts = await user.posts // query executed here
+    ```
+
+    **Best for:** Scenarios where related data is only needed in some code paths.
+  </Tab>
+  <Tab title="Eager loading">
+    Relation data is automatically loaded alongside the main entity in every query.
+
+    ```typescript
+    @Entity()
+    export class User {
+        @OneToMany(() => Post, (post) => post.user, { eager: true })
+        posts: Post[]
+    }
+    ```
+
+    Posts are available immediately after loading the user:
+
+    ```typescript
+    const user = await userRepository.findOne({ where: { id: userId } })
+    // user.posts is already populated
+    ```
+
+    **Best for:** Relations that are always required. Avoid for large or deeply nested relation trees.
+  </Tab>
+</Tabs>
+
+<Warning>
+Eager loading always fetches the relation regardless of whether the caller needs it. This can result in large queries and unnecessary data transfer for relation-heavy entities.
+</Warning>
+
+## Pagination
+
+Avoid loading entire tables by paginating results with `limit` and `offset`:
+
+```typescript
+const users = await userRepository
+    .createQueryBuilder("user")
+    .limit(10)   // records per page
+    .offset(20)  // skip the first 20 records
+    .getMany()
+```
+
+<Tip>
+For dynamic data sets where rows are frequently inserted or deleted, consider cursor-based pagination over offset pagination to avoid skipped or duplicated rows.
+</Tip>
+
+## Caching
+
+TypeORM has built-in query result caching to avoid hitting the database on every request.
+
+### Enable caching for a query
+
+```typescript
+const users = await userRepository
+    .createQueryBuilder("user")
+    .cache(true)
+    .getMany()
+```
+
+### Redis cache
+
+For production use, configure a Redis cache in your `DataSource`:
+
+```typescript
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    cache: {
+        type: "redis",
+        options: {
+            host: "localhost",
+            port: 6379,
+        },
+    },
+})
+```
+
+## Advanced optimization techniques
+
+### Query hints
+
+Some databases support inline query hints to influence the execution plan:
+
+```typescript
+await dataSource.query(`
+    SELECT /*+ MAX_EXECUTION_TIME(1000) */ *
+    FROM user
+    WHERE email = 'example@example.com'
+`)
+```
+
+The example above instructs MySQL to abort the query after 1 second. Supported hints vary by database.
+
+### Summary
+
+<AccordionGroup>
+  <Accordion title="Reduce query count">
+    - Use `leftJoinAndSelect` to load relations in a single query.
+    - Select only the columns you need with `.select()`.
+    - Use `getRawMany()` for aggregates and projections.
+  </Accordion>
+  <Accordion title="Reduce data scanned">
+    - Add `@Index` decorators for frequently filtered or sorted columns.
+    - Use composite indices for multi-column `WHERE` clauses.
+    - Paginate results instead of loading entire tables.
+  </Accordion>
+  <Accordion title="Reduce repeated work">
+    - Enable query caching for read-heavy, slow-changing data.
+    - Use Redis as the cache backend in production.
+  </Accordion>
+  <Accordion title="Loading strategy">
+    - Prefer lazy loading for optional relations to avoid unnecessary queries.
+    - Use eager loading only for relations that are always required.
+    - Load relations explicitly with `QueryBuilder` joins when you need control.
+  </Accordion>
+</AccordionGroup>

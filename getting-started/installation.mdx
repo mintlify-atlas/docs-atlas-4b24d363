@@ -1,0 +1,151 @@
+---
+title: Installation
+description: Install TypeORM and configure your TypeScript project.
+---
+
+## Prerequisites
+
+TypeORM requires **Node.js** `^20.19.0 || ^22.12.0 || >=24.11.0` and **TypeScript 4.5** or higher.
+
+## Install TypeORM
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm install typeorm
+    ```
+  </Tab>
+  <Tab title="yarn">
+    ```bash
+    yarn add typeorm
+    ```
+  </Tab>
+  <Tab title="pnpm">
+    ```bash
+    pnpm add typeorm
+    ```
+  </Tab>
+</Tabs>
+
+## Install reflect-metadata
+
+TypeORM relies on the `reflect-metadata` shim for decorator metadata. Install it and import it once in the global entry point of your application (e.g. `app.ts` or `index.ts`).
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm install reflect-metadata
+    ```
+  </Tab>
+  <Tab title="yarn">
+    ```bash
+    yarn add reflect-metadata
+    ```
+  </Tab>
+  <Tab title="pnpm">
+    ```bash
+    pnpm add reflect-metadata
+    ```
+  </Tab>
+</Tabs>
+
+```typescript
+// app.ts — must be the very first import
+import "reflect-metadata"
+```
+
+<Warning>
+  `reflect-metadata` must be imported **before** any TypeORM code. Importing it anywhere else in the module graph can cause decorators to silently fail.
+</Warning>
+
+## Install a database driver
+
+Install the driver package that corresponds to your database.
+
+<CodeGroup>
+
+```bash PostgreSQL
+npm install pg
+```
+
+```bash MySQL / MariaDB
+npm install mysql2
+```
+
+```bash SQLite
+npm install better-sqlite3
+# types
+npm install --save-dev @types/better-sqlite3
+```
+
+```bash Microsoft SQL Server
+npm install mssql
+```
+
+```bash Oracle
+npm install oracledb
+```
+
+```bash MongoDB
+npm install mongodb
+```
+
+```bash SAP HANA
+npm install @sap/hana-client hdb-pool
+```
+
+```bash Google Spanner
+npm install @google-cloud/spanner
+```
+
+```bash CockroachDB
+# CockroachDB uses the PostgreSQL driver
+npm install pg
+```
+
+```bash sql.js (browser / SQLite WASM)
+npm install sql.js
+```
+
+```bash Expo (React Native)
+npx expo install expo-sqlite
+```
+
+```bash Capacitor
+npm install @capacitor-community/sqlite
+```
+
+</CodeGroup>
+
+## TypeScript configuration
+
+Enable the following compiler options in your `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2021",
+    "module": "commonjs",
+    "lib": ["ES2021"],
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "strictPropertyInitialization": false
+  }
+}
+```
+
+<Note>
+  `emitDecoratorMetadata` and `experimentalDecorators` are both required. TypeORM uses TypeScript decorators (`@Entity`, `@Column`, etc.) to define the schema, and `emitDecoratorMetadata` makes property type information available at runtime for TypeORM to read.
+</Note>
+
+## Node.js type definitions (optional)
+
+If your project references Node.js APIs, install the type definitions:
+
+```bash
+npm install --save-dev @types/node
+```

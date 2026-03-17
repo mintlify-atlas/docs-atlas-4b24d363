@@ -1,0 +1,126 @@
+---
+title: Validation
+description: Integrate class-validator with TypeORM entities to validate data before it is persisted to the database.
+---
+
+TypeORM does not include built-in validation, but it integrates well with [class-validator](https://github.com/typestack/class-validator). You can apply validation decorators directly to entity properties and then run validation before saving.
+
+## Setup
+
+<Steps>
+  <Step title="Install class-validator">
+    ```bash
+    npm install class-validator
+    ```
+  </Step>
+  <Step title="Decorate your entity">
+    Add class-validator decorators alongside your TypeORM column decorators:
+
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+    import {
+        Contains,
+        IsInt,
+        Length,
+        IsEmail,
+        IsFQDN,
+        IsDate,
+        Min,
+        Max,
+    } from "class-validator"
+
+    @Entity()
+    export class Post {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        @Length(10, 20)
+        title: string
+
+        @Column()
+        @Contains("hello")
+        text: string
+
+        @Column()
+        @IsInt()
+        @Min(0)
+        @Max(10)
+        rating: number
+
+        @Column()
+        @IsEmail()
+        email: string
+
+        @Column()
+        @IsFQDN()
+        site: string
+
+        @Column()
+        @IsDate()
+        createDate: Date
+    }
+    ```
+  </Step>
+  <Step title="Validate before saving">
+    Call `validate()` on the entity instance before persisting it:
+
+    ```typescript
+    import { validate } from "class-validator"
+
+    const post = new Post()
+    post.title = "Hello"          // too short — fails @Length(10, 20)
+    post.text = "this is a great post about hell world" // missing "hello" — fails @Contains
+    post.rating = 11              // exceeds max — fails @Max(10)
+    post.email = "google.com"    // not an email — fails @IsEmail
+    post.site = "googlecom"       // not a FQDN — fails @IsFQDN
+
+    const errors = await validate(post)
+    if (errors.length > 0) {
+        throw new Error(`Validation failed!`)
+    } else {
+        await dataSource.manager.save(post)
+    }
+    ```
+  </Step>
+</Steps>
+
+## Using lifecycle hooks
+
+You can automate validation by running it inside a `@BeforeInsert` or `@BeforeUpdate` subscriber hook so it executes automatically before any save operation:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, BeforeInsert, BeforeUpdate } from "typeorm"
+import { validate, IsEmail, Length } from "class-validator"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    @Length(2, 50)
+    name: string
+
+    @Column()
+    @IsEmail()
+    email: string
+
+    @BeforeInsert()
+    @BeforeUpdate()
+    async validate() {
+        const errors = await validate(this)
+        if (errors.length > 0) {
+            throw new Error(`Validation failed: ${errors}`)
+        }
+    }
+}
+```
+
+<Warning>
+  Lifecycle hooks run within the TypeORM save pipeline. Throwing inside a hook will abort the save and propagate the error to the caller.
+</Warning>
+
+<Tip>
+  The `class-validator` library provides a comprehensive set of decorators for strings, numbers, dates, arrays, and more. See the [class-validator documentation](https://github.com/typestack/class-validator) for the full list.
+</Tip>

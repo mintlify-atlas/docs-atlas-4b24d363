@@ -1,0 +1,308 @@
+---
+title: Multiple data sources
+description: Connect to multiple databases, use multiple schemas, and configure read/write replication.
+---
+
+## Using multiple data sources
+
+To connect to more than one database, create a separate `DataSource` instance for each and initialize them independently:
+
+```typescript
+import { DataSource } from "typeorm"
+
+const db1DataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "root",
+    password: "admin",
+    database: "db1",
+    entities: [__dirname + "/entities/*{.js,.ts}"],
+    synchronize: true,
+})
+
+const db2DataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "root",
+    password: "admin",
+    database: "db2",
+    entities: [__dirname + "/entities/*{.js,.ts}"],
+    synchronize: true,
+})
+
+await db1DataSource.initialize()
+await db2DataSource.initialize()
+```
+
+Each data source manages its own connection pool and entity registry independently.
+
+## Multiple databases in a single data source
+
+For MySQL and SQL Server, you can access tables in multiple databases from a single connection by specifying `database` on each entity:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity({ database: "secondDB" })
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity({ database: "thirdDB" })
+export class Photo {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    url: string
+}
+```
+
+`User` is stored in `secondDB` and `Photo` in `thirdDB`. Entities without a `database` override use the database defined in the data source options.
+
+Cross-database queries use either the entity class or a string table path:
+
+```typescript
+// Using entity classes
+const users = await dataSource
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .addFrom(Photo, "photo")
+    .andWhere("photo.userId = user.id")
+    .getMany()
+
+// Using string table paths
+const users = await dataSource
+    .createQueryBuilder()
+    .select()
+    .from("secondDB.user", "user")
+    .addFrom("thirdDB.photo", "photo")
+    .andWhere("photo.userId = user.id")
+    .getMany()
+```
+
+The generated SQL selects across the two databases:
+
+```sql
+SELECT * FROM "secondDB"."user" "user", "thirdDB"."photo" "photo"
+    WHERE "photo"."userId" = "user"."id"
+```
+
+<Note>
+  Cross-database queries within a single data source are supported only by **MySQL** and **SQL Server**.
+</Note>
+
+## Multiple schemas in a single data source
+
+For PostgreSQL and SQL Server, use the `schema` option on each entity to spread tables across schemas:
+
+```typescript
+@Entity({ schema: "secondSchema" })
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+```typescript
+@Entity({ schema: "thirdSchema" })
+export class Photo {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    url: string
+}
+```
+
+Cross-schema queries work the same way as cross-database queries:
+
+```typescript
+// Using entity classes
+const users = await dataSource
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .addFrom(Photo, "photo")
+    .andWhere("photo.userId = user.id")
+    .getMany()
+
+// Using string table paths
+const users = await dataSource
+    .createQueryBuilder()
+    .select()
+    .from("secondSchema.user", "user")
+    .addFrom("thirdSchema.photo", "photo")
+    .andWhere("photo.userId = user.id")
+    .getMany()
+```
+
+<Note>
+  Cross-schema queries within a single data source are supported only by **PostgreSQL** and **SQL Server**. In SQL Server, you can combine both `database` and `schema` on the same entity: `@Entity({ database: "secondDB", schema: "public" })`.
+</Note>
+
+## Replication
+
+TypeORM supports read/write replication for MySQL, PostgreSQL, SQL Server, CockroachDB, Oracle, and Spanner. Configure it with a `replication` block in your data source options:
+
+```typescript
+const datasource = new DataSource({
+    type: "mysql",
+    logging: true,
+    replication: {
+        master: {
+            host: "server1",
+            port: 3306,
+            username: "test",
+            password: "test",
+            database: "test",
+        },
+        slaves: [
+            {
+                host: "server2",
+                port: 3306,
+                username: "test",
+                password: "test",
+                database: "test",
+            },
+            {
+                host: "server3",
+                port: 3306,
+                username: "test",
+                password: "test",
+                database: "test",
+            },
+        ],
+    },
+})
+```
+
+With slaves configured, TypeORM routes queries automatically:
+
+| Operation | Destination |
+|-----------|-------------|
+| `find`, `SelectQueryBuilder` | Random slave |
+| `update`, `create`, `InsertQueryBuilder`, `UpdateQueryBuilder` | Master |
+| Raw `.query()` | Master |
+| Schema updates | Master |
+
+### Explicitly targeting master or slave
+
+To force a read query to the master, pass `"master"` when creating a query runner:
+
+```typescript
+const masterQueryRunner = dataSource.createQueryRunner("master")
+try {
+    const posts = await dataSource
+        .createQueryBuilder(Post, "post", masterQueryRunner)
+        .getMany()
+} finally {
+    await masterQueryRunner.release()
+}
+```
+
+To target a slave explicitly in a raw query, pass `"slave"`:
+
+```typescript
+const slaveQueryRunner = dataSource.createQueryRunner("slave")
+try {
+    const users = await slaveQueryRunner.query(
+        "SELECT * FROM users WHERE id = $1",
+        [userId],
+    )
+} finally {
+    await slaveQueryRunner.release()
+}
+```
+
+<Warning>
+  Always call `queryRunner.release()` when you are done. Query runners hold a connection checked out of the pool; failing to release them starves other queries.
+</Warning>
+
+### Changing the default read destination
+
+By default, all read queries go to a slave. Set `defaultMode: "master"` in the replication options to preserve existing behavior when first adding replication to an application:
+
+```typescript
+const datasource = new DataSource({
+    type: "mysql",
+    replication: {
+        defaultMode: "master",
+        master: {
+            host: "server1",
+            port: 3306,
+            username: "test",
+            password: "test",
+            database: "test",
+        },
+        slaves: [
+            {
+                host: "server2",
+                port: 3306,
+                username: "test",
+                password: "test",
+                database: "test",
+            },
+        ],
+    },
+})
+```
+
+With `defaultMode: "master"`, no queries go to a slave unless you explicitly opt in with `.createQueryRunner("slave")`.
+
+<Tip>
+  If you are adding replication to an existing application, start with `defaultMode: "master"` to avoid immediately changing query routing. Then migrate queries to read slaves on a query-runner-by-query-runner basis.
+</Tip>
+
+### MySQL-specific replication options
+
+```typescript
+replication: {
+    master: { /* ... */ },
+    slaves: [{ /* ... */ }],
+
+    /**
+     * If true, PoolCluster will attempt to reconnect when connection fails. (Default: true)
+     */
+    canRetry: true,
+
+    /**
+     * When errorCount exceeds this value, remove the node from the pool. (Default: 5)
+     */
+    removeNodeErrorCount: 5,
+
+    /**
+     * Milliseconds before retrying a failed connection.
+     * Set to 0 to remove the node permanently. (Default: 0)
+     */
+    restoreNodeTimeout: 0,
+
+    /**
+     * Slave selection strategy:
+     * RR     — Round-Robin
+     * RANDOM — Random selection
+     * ORDER  — First available
+     */
+    selector: "RR"
+}
+```

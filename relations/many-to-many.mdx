@@ -1,0 +1,249 @@
+---
+title: Many-to-many relations
+description: Define many-to-many relations in TypeORM using @ManyToMany and @JoinTable, including junction tables, bidirectional relations, and custom junction table properties.
+---
+
+## What is a many-to-many relation?
+
+A many-to-many relation means entity A can contain multiple instances of B, and B can contain multiple instances of A.
+
+For example: a `Question` can have multiple categories, and each `Category` can belong to multiple questions.
+
+## Defining a many-to-many relation
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+}
+```
+
+```typescript
+import {
+    Entity,
+    PrimaryGeneratedColumn,
+    Column,
+    ManyToMany,
+    JoinTable,
+} from "typeorm"
+import { Category } from "./Category"
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+
+    @ManyToMany(() => Category)
+    @JoinTable()
+    categories: Category[]
+}
+```
+
+`@JoinTable()` is required and must be placed on one (the owning) side of the relation.
+
+This produces three tables:
+
+```
++-------------+--------------+----------------------------+
+|                        category                         |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| name        | varchar(255) |                            |
++-------------+--------------+----------------------------+
+
++-------------+--------------+----------------------------+
+|                        question                         |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| title       | varchar(255) |                            |
+| text        | varchar(255) |                            |
++-------------+--------------+----------------------------+
+
++-------------+--------------+----------------------------+
+|              question_categories_category               |
++-------------+--------------+----------------------------+
+| questionId  | int          | PRIMARY KEY FOREIGN KEY    |
+| categoryId  | int          | PRIMARY KEY FOREIGN KEY    |
++-------------+--------------+----------------------------+
+```
+
+## Saving many-to-many relations
+
+```typescript
+const category1 = new Category()
+category1.name = "animals"
+await dataSource.manager.save(category1)
+
+const category2 = new Category()
+category2.name = "zoo"
+await dataSource.manager.save(category2)
+
+const question = new Question()
+question.title = "dogs"
+question.text = "who let the dogs out?"
+question.categories = [category1, category2]
+await dataSource.manager.save(question)
+```
+
+## Deleting many-to-many relations
+
+To remove a relation without deleting either entity, filter it from the array and save:
+
+```typescript
+const question = await dataSource.getRepository(Question).findOne({
+    relations: { categories: true },
+    where: { id: 1 },
+})
+question.categories = question.categories.filter(
+    (category) => category.id !== categoryToRemove.id
+)
+await dataSource.manager.save(question)
+```
+
+This only removes the row from the junction table. The `question` and `category` records remain in the database.
+
+## Loading many-to-many relations
+
+<Tabs>
+  <Tab title="FindOptions">
+    ```typescript
+    const questions = await dataSource.getRepository(Question).find({
+        relations: { categories: true },
+    })
+    ```
+  </Tab>
+  <Tab title="QueryBuilder">
+    ```typescript
+    const questions = await dataSource
+        .getRepository(Question)
+        .createQueryBuilder("question")
+        .leftJoinAndSelect("question.categories", "category")
+        .getMany()
+    ```
+  </Tab>
+</Tabs>
+
+## Bidirectional many-to-many relations
+
+Add a `@ManyToMany` decorator to the other side to make the relation bidirectional:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, ManyToMany } from "typeorm"
+import { Question } from "./Question"
+
+@Entity()
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @ManyToMany(() => Question, (question) => question.categories)
+    questions: Question[]
+}
+```
+
+```typescript
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @ManyToMany(() => Category, (category) => category.questions)
+    @JoinTable() // only on one side
+    categories: Category[]
+}
+```
+
+Bidirectional relations allow joining from either side:
+
+```typescript
+const categoriesWithQuestions = await dataSource
+    .getRepository(Category)
+    .createQueryBuilder("category")
+    .leftJoinAndSelect("category.questions", "question")
+    .getMany()
+```
+
+## Soft deleting with cascade
+
+With `cascade: true`, soft-deleting the owning entity also soft-deletes the related entities:
+
+```typescript
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @ManyToMany(() => Category, (category) => category.questions, {
+        cascade: true,
+    })
+    @JoinTable()
+    categories: Category[]
+}
+```
+
+```typescript
+const newQuestion = await dataSource.manager.save(question)
+await dataSource.manager.softRemove(newQuestion)
+// categories are soft-deleted automatically
+```
+
+## Custom junction table properties
+
+If you need additional columns on the junction table (e.g., an `order` column), create an explicit intermediate entity instead of using the automatic junction table:
+
+```typescript
+import { Entity, Column, ManyToOne, PrimaryGeneratedColumn } from "typeorm"
+import { Question } from "./question"
+import { Category } from "./category"
+
+@Entity()
+export class QuestionToCategory {
+    @PrimaryGeneratedColumn()
+    public questionToCategoryId: number
+
+    @Column()
+    public questionId: number
+
+    @Column()
+    public categoryId: number
+
+    @Column()
+    public order: number
+
+    @ManyToOne(() => Question, (question) => question.questionToCategories)
+    public question: Question
+
+    @ManyToOne(() => Category, (category) => category.questionToCategories)
+    public category: Category
+}
+```
+
+Then add the corresponding `@OneToMany` relations to both `Question` and `Category`:
+
+```typescript
+// In Category
+@OneToMany(() => QuestionToCategory, (qtc) => qtc.category)
+public questionToCategories: QuestionToCategory[]
+
+// In Question
+@OneToMany(() => QuestionToCategory, (qtc) => qtc.question)
+public questionToCategories: QuestionToCategory[]
+```

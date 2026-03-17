@@ -1,0 +1,186 @@
+---
+title: PostgreSQL
+description: Install and configure the PostgreSQL driver for TypeORM, including CockroachDB and Aurora PostgreSQL support, spatial types, vector columns, and PostGIS.
+---
+
+TypeORM supports PostgreSQL, CockroachDB, and Amazon Aurora PostgreSQL through the `pg` package.
+
+PostgreSQL-compatible databases such as YugabyteDB can also be used via the `postgres` data source type. Note that some Postgres features may not be available depending on compatibility.
+
+## Installation
+
+<Tabs>
+  <Tab title="Standard">
+    ```bash
+    npm install pg
+    ```
+  </Tab>
+  <Tab title="With streaming support">
+    ```bash
+    npm install pg pg-query-stream
+    ```
+  </Tab>
+</Tabs>
+
+## Data source configuration
+
+Use data source type `postgres`, `cockroachdb`, or `aurora-postgres`:
+
+```typescript
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "your_user",
+    password: "your_password",
+    database: "your_database",
+    synchronize: true,
+    entities: ["src/entities/**/*.ts"],
+})
+```
+
+## Data source options
+
+| Option | Default | Description |
+|---|---|---|
+| `url` | | Full connection URL. Other options override values from the URL. |
+| `host` | | Database host. |
+| `port` | `5432` | Database port. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `database` | | Database name. |
+| `schema` | `"public"` | Schema name. |
+| `connectTimeoutMS` | `undefined` | Timeout in ms for the initial connection. `0` or `undefined` means no timeout. |
+| `ssl` | | SSL configuration object. See [node-postgres TLS/SSL docs](https://node-postgres.com/features/ssl). |
+| `uuidExtension` | `"uuid-ossp"` | Postgres extension used to generate UUIDs. Can be changed to `"pgcrypto"`. |
+| `maxTransactionRetries` | `5` | Max retries on a `40001` serialization error. |
+| `logNotifications` | `false` | Log Postgres server notice messages and notification events. |
+| `installExtensions` | `true` | Automatically install required Postgres extensions. |
+| `extensions` | | Additional Postgres extensions to install. |
+| `applicationName` | | Application name visible in `pg_stat_activity`. |
+| `parseInt8` | `false` | Parse `int8` / `bigint` columns as JavaScript numbers. |
+| `poolErrorHandler` | | Function called when the connection pool emits an `error` event. |
+
+Additional options can be passed in the `extra` object and are forwarded directly to the `pg` library.
+
+## Column types
+
+### PostgreSQL
+
+`int`, `int2`, `int4`, `int8`, `smallint`, `integer`, `bigint`, `decimal`, `numeric`, `real`, `float`, `float4`, `float8`, `double precision`, `money`, `character varying`, `varchar`, `character`, `char`, `text`, `citext`, `hstore`, `bytea`, `bit`, `varbit`, `bit varying`, `timetz`, `timestamptz`, `timestamp`, `timestamp without time zone`, `timestamp with time zone`, `date`, `time`, `time without time zone`, `time with time zone`, `interval`, `bool`, `boolean`, `enum`, `point`, `line`, `lseg`, `box`, `path`, `polygon`, `circle`, `cidr`, `inet`, `macaddr`, `macaddr8`, `tsvector`, `tsquery`, `uuid`, `xml`, `json`, `jsonb`, `jsonpath`, `int4range`, `int8range`, `numrange`, `tsrange`, `tstzrange`, `daterange`, `int4multirange`, `int8multirange`, `nummultirange`, `tsmultirange`, `tstzmultirange`, `multidaterange`, `geometry`, `geography`, `cube`, `ltree`, `vector`, `halfvec`
+
+### CockroachDB
+
+`array`, `bool`, `boolean`, `bytes`, `bytea`, `blob`, `date`, `numeric`, `decimal`, `dec`, `float`, `float4`, `float8`, `double precision`, `real`, `inet`, `int`, `integer`, `int2`, `int8`, `int64`, `smallint`, `bigint`, `interval`, `string`, `character varying`, `character`, `char`, `char varying`, `varchar`, `text`, `time`, `time without time zone`, `timestamp`, `timestamptz`, `timestamp without time zone`, `timestamp with time zone`, `json`, `jsonb`, `uuid`
+
+<Note>
+  CockroachDB returns all numeric data types as `string`. If you omit the column type and define a property as `number`, TypeORM will parse the string to a number automatically.
+</Note>
+
+## Vector columns
+
+Vector columns support similarity search using PostgreSQL's vector distance operators:
+
+```typescript
+// L2 (Euclidean) distance — <->
+const results = await dataSource.sql`
+    SELECT id, embedding
+    FROM post
+    ORDER BY embedding <-> ${"[1,2,3]"}
+    LIMIT 5`
+
+// Cosine distance — <=>
+const results = await dataSource.sql`
+    SELECT id, embedding
+    FROM post
+    ORDER BY embedding <=> ${"[1,2,3]"}
+    LIMIT 5`
+
+// Inner product — <#>
+const results = await dataSource.sql`
+    SELECT id, embedding
+    FROM post
+    ORDER BY embedding <#> ${"[1,2,3]"}
+    LIMIT 5`
+```
+
+## Spatial columns (PostGIS)
+
+TypeORM uses [GeoJSON](http://geojson.org/) as the interchange format for geometry columns. Tag spatial columns as `object` or use the built-in TypeORM GeoJSON types.
+
+```typescript
+import {
+    Entity,
+    PrimaryColumn,
+    Column,
+    Point,
+    LineString,
+    MultiPoint,
+} from "typeorm"
+
+@Entity()
+export class Thing {
+    @PrimaryColumn()
+    id: number
+
+    @Column("geometry")
+    point: Point
+
+    @Column("geometry")
+    linestring: LineString
+
+    @Column("geometry", {
+        spatialFeatureType: "MultiPoint",
+        srid: 4326,
+    })
+    multiPointWithSRID: MultiPoint
+}
+```
+
+Assigning GeoJSON values:
+
+```typescript
+const thing = new Thing()
+thing.point = {
+    type: "Point",
+    coordinates: [116.443987, 39.920843],
+}
+thing.linestring = {
+    type: "LineString",
+    coordinates: [
+        [-87.623177, 41.881832],
+        [-90.199402, 38.627003],
+        [-82.446732, 38.413651],
+        [-87.623177, 41.881832],
+    ],
+}
+thing.multiPointWithSRID = {
+    type: "MultiPoint",
+    coordinates: [
+        [100.0, 0.0],
+        [101.0, 1.0],
+    ],
+}
+```
+
+When converting between PostGIS geometry and GeoJSON inside query builder expressions:
+
+```typescript
+import { Point } from "typeorm"
+
+const origin: Point = { type: "Point", coordinates: [0, 0] }
+
+await dataSource.manager
+    .createQueryBuilder(Thing, "thing")
+    .where(
+        "ST_Distance(geom, ST_SetSRID(ST_GeomFromGeoJSON(:origin), ST_SRID(geom))) > 0",
+    )
+    .orderBy(
+        "ST_Distance(geom, ST_SetSRID(ST_GeomFromGeoJSON(:origin), ST_SRID(geom)))",
+        "ASC",
+    )
+    .setParameters({ origin: JSON.stringify(origin) })
+    .getMany()
+```

@@ -1,0 +1,102 @@
+---
+title: Executing migrations
+description: Run all pending TypeORM migrations with the migration:run command. Supports ts-node for TypeScript projects and both CommonJS and ESM module formats.
+---
+
+Once you have migration files, run them against your database using the `migration:run` command.
+
+## Running migrations
+
+```bash
+typeorm migration:run -- -d path-to-datasource-config
+```
+
+This executes all pending migrations in timestamp order, calling the `up` method of each one. Already-executed migrations are skipped.
+
+## TypeScript projects
+
+`migration:create` and `migration:generate` produce `.ts` files. The `migration:run` command only operates on `.js` files by default. You have two options:
+
+<Tabs>
+  <Tab title="CommonJS project">
+    Use the `typeorm-ts-node-commonjs` wrapper to run `.ts` migrations directly:
+
+    ```bash
+    npx typeorm-ts-node-commonjs migration:run -- -d path-to-datasource-config
+    ```
+  </Tab>
+  <Tab title="ESM project">
+    Use the `typeorm-ts-node-esm` wrapper:
+
+    ```bash
+    npx typeorm-ts-node-esm migration:run -- -d path-to-datasource-config
+    ```
+
+    Example with a full path:
+
+    ```bash
+    npx typeorm-ts-node-esm migration:run -- -d ./src/data-source.ts
+    ```
+  </Tab>
+  <Tab title="Compiled JavaScript">
+    Compile your TypeScript first, then run:
+
+    ```bash
+    npx tsc
+    npx typeorm migration:run -- -d dist/data-source.js
+    ```
+  </Tab>
+</Tabs>
+
+## npm script shortcut
+
+Add a script to `package.json` for convenience:
+
+<Tabs>
+  <Tab title="CommonJS">
+    ```json
+    {
+      "scripts": {
+        "migration:run": "typeorm-ts-node-commonjs migration:run -- -d src/data-source.ts"
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="ESM">
+    ```json
+    {
+      "scripts": {
+        "migration:run": "typeorm-ts-node-esm migration:run -- -d src/data-source.ts"
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+Then run:
+
+```bash
+npm run migration:run
+```
+
+## CLI options
+
+| Flag | Alias | Default | Description |
+|------|-------|---------|-------------|
+| `--dataSource` | `-d` | — | Path to your `DataSource` file. Required. |
+| `--transaction` | `-t` | `"default"` | Transaction mode: `all`, `each`, or `none`. |
+| `--fake` | `-f` | `false` | Mark migrations as run without executing SQL. See [Faking migrations](/migrations/faking). |
+
+## How it works
+
+When you run `migration:run`, TypeORM:
+
+1. Connects to your database.
+2. Reads the migrations table to find which migrations have already been applied.
+3. Loads all migration files from the paths in your `DataSource` config.
+4. Executes the `up` method of every migration that has not yet been recorded in the migrations table, in ascending timestamp order.
+5. Records each successfully executed migration in the migrations table.
+
+<Note>
+The `migration:run` command sets `synchronize: false` and `migrationsRun: false` on your DataSource before initializing — your entity changes will not be applied automatically during the run.
+</Note>

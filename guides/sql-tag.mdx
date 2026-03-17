@@ -1,0 +1,114 @@
+---
+title: SQL tag
+description: Write raw SQL queries using template literals with automatic parameter handling and SQL injection protection via the sql tag.
+---
+
+TypeORM provides a `sql` template tag for writing raw SQL queries. It automatically escapes parameters and formats placeholders according to your database type, preventing SQL injection while keeping queries readable.
+
+The `sql` tag is implemented as a wrapper around the `.query()` method.
+
+## Basic usage
+
+The `sql` tag is available on `DataSource`, `EntityManager`, `Repository`, and `QueryRunner` instances:
+
+```typescript
+const users = await dataSource.sql`SELECT * FROM users WHERE name = ${"John"}`
+```
+
+## Parameter handling
+
+Parameters are automatically formatted according to the connected database:
+
+<Tabs>
+  <Tab title="PostgreSQL / CockroachDB / Aurora PG">
+    Uses `$1`, `$2`, etc.:
+
+    ```typescript
+    // Query becomes: SELECT * FROM users WHERE name = $1
+    const users = await dataSource.sql`SELECT * FROM users WHERE name = ${"John"}`
+    ```
+  </Tab>
+  <Tab title="MySQL / MariaDB / SQLite / SAP">
+    Uses `?`:
+
+    ```typescript
+    // Query becomes: SELECT * FROM users WHERE name = ?
+    const users = await dataSource.sql`SELECT * FROM users WHERE name = ${"John"}`
+    ```
+  </Tab>
+  <Tab title="Oracle">
+    Uses `:1`, `:2`, etc.:
+
+    ```typescript
+    // Query becomes: SELECT * FROM users WHERE name = :1
+    const users = await dataSource.sql`SELECT * FROM users WHERE name = ${"John"}`
+    ```
+  </Tab>
+  <Tab title="MSSQL">
+    Uses `@1`, `@2`, etc.:
+
+    ```typescript
+    // Query becomes: SELECT * FROM users WHERE name = @1
+    const users = await dataSource.sql`SELECT * FROM users WHERE name = ${"John"}`
+    ```
+  </Tab>
+</Tabs>
+
+### Multiple parameters
+
+You can interpolate multiple values and expressions in a single query:
+
+```typescript
+const name = "John"
+const age = 30
+const active = true
+
+const users = await dataSource.sql`
+    SELECT * FROM users
+    WHERE name LIKE ${name + "%"}
+    AND age > ${age}
+    AND is_active = ${active}
+`
+```
+
+### Expanding parameter lists
+
+To pass an array of values as separate parameters (for example in an `IN` clause), wrap the array in a function:
+
+```typescript
+// Query becomes: SELECT * FROM users WHERE id IN (?, ?, ?)
+const users = await dataSource.sql`
+    SELECT * FROM users
+    WHERE id IN (${() => [1, 2, 3]})
+`
+```
+
+### Raw (unescaped) interpolation
+
+To insert an expression that should not be parameterized — such as a dynamic table name or conditional clause — wrap the value in a function that returns a string:
+
+```typescript
+// Query becomes: SELECT * FROM dynamic_table_name
+const rawData = await dataSource.sql`
+    SELECT * FROM ${() => "dynamic_table_name"}
+`
+```
+
+<Warning>
+  No escaping is applied to raw expressions. Never use this with values derived from user input.
+</Warning>
+
+## Comparison with the query method
+
+The traditional `query()` method requires you to manually write parameter placeholders for the specific database dialect. The `sql` tag handles this automatically:
+
+```typescript
+// Traditional query method — placeholders written by hand
+await dataSource.query("SELECT * FROM users WHERE name = $1 AND age > $2", [
+    "John",
+    30,
+])
+
+// SQL tag — placeholders inserted automatically
+await dataSource.sql`SELECT * FROM users WHERE name = ${"John"} AND age > ${30}`
+```

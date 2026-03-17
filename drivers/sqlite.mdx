@@ -1,0 +1,118 @@
+---
+title: SQLite
+description: Install and configure the SQLite driver for TypeORM using better-sqlite3 (Node.js) or sql.js (browser), with all available data source options.
+---
+
+TypeORM supports SQLite through two main variants: **better-sqlite3** for Node.js environments, and **sql.js** for browser environments. Mobile platforms (Capacitor, Cordova, Expo, NativeScript, React Native) are also supported.
+
+## Installation
+
+<Tabs>
+  <Tab title="better-sqlite3">
+    ```bash
+    npm install better-sqlite3
+    ```
+
+    ```typescript
+    import { DataSource } from "typeorm"
+
+    const dataSource = new DataSource({
+        type: "better-sqlite3",
+        database: "mydb.sqlite",
+    })
+    ```
+  </Tab>
+  <Tab title="sql.js (browser)">
+    ```bash
+    npm install sql.js
+    ```
+
+    ```typescript
+    import { DataSource } from "typeorm"
+
+    const dataSource = new DataSource({
+        type: "sqljs",
+        location: "mydb",
+        autoSave: true,
+    })
+    ```
+  </Tab>
+</Tabs>
+
+## Data source options
+
+### better-sqlite3
+
+| Option | Default | Description |
+|---|---|---|
+| `database` | | Path to the database file, e.g. `"mydb.sqlite"`. |
+| `enableWAL` | `false` | Enable [WAL journal mode](https://www.sqlite.org/wal.html). |
+| `fileMustExist` | `false` | Throw if the database file does not exist instead of creating it. |
+| `key` | | Encryption key for SQLCipher. |
+| `nativeBinding` | | Path to the native addon (`better_sqlite3.node`). |
+| `prepareDatabase` | | Function called before the database is used. Provides access to the raw `better-sqlite3` Database object. |
+| `readonly` | `false` | Open the database in read-only mode. |
+| `statementCacheSize` | `100` | Number of prepared statements to cache. |
+| `timeout` | `5000` | Milliseconds to wait on a locked database before throwing `SQLITE_BUSY`. |
+| `verbose` | | Function called with every executed SQL string. |
+
+### sql.js
+
+| Option | Default | Description |
+|---|---|---|
+| `database` | | Raw `UInt8Array` database to import. |
+| `sqlJsConfig` | | Initialization config passed to sql.js. |
+| `autoSave` | | Automatically persist the database on every change. Requires `location` or `autoSaveCallback`. |
+| `autoSaveCallback` | | Function called with a `UInt8Array` of the database whenever `autoSave` triggers. |
+| `location` | | File path (Node.js) or `localStorage`/IndexedDB key (browser) used to load and save the database. |
+| `useLocalForage` | | Use the [localforage](https://github.com/localForage/localForage) library for async IndexedDB storage in browsers. |
+
+### Other platforms
+
+<AccordionGroup>
+  <Accordion title="Capacitor">
+    | Option | Description |
+    |---|---|
+    | `database` | Database name (suffix `SQLite.db` is added automatically). |
+    | `driver` | The `SQLiteConnection` instance, e.g. `new SQLiteConnection(CapacitorSQLite)`. |
+    | `mode` | Encryption mode: `"no-encryption"`, `"encryption"`, `"secret"`, or `"newsecret"`. |
+    | `version` | Database version. |
+    | `journalMode` | SQLite journal mode (optional). |
+  </Accordion>
+  <Accordion title="Cordova">
+    | Option | Description |
+    |---|---|
+    | `database` | Database name. |
+    | `location` | Storage location. See [cordova-sqlite-storage](https://github.com/litehelpers/Cordova-sqlite-storage#opening-a-database). |
+  </Accordion>
+  <Accordion title="Expo">
+    | Option | Description |
+    |---|---|
+    | `database` | Database name, e.g. `"mydb"`. |
+    | `driver` | The Expo SQLite module, e.g. `require('expo-sqlite')`. |
+  </Accordion>
+  <Accordion title="NativeScript">
+    | Option | Description |
+    |---|---|
+    | `database` | Database name. |
+  </Accordion>
+  <Accordion title="React Native">
+    | Option | Description |
+    |---|---|
+    | `database` | Database name. |
+    | `location` | Storage location. See [react-native-sqlite-storage](https://github.com/andpor/react-native-sqlite-storage#opening-a-database). |
+  </Accordion>
+</AccordionGroup>
+
+## Column types
+
+`int`, `int2`, `int8`, `integer`, `tinyint`, `smallint`, `mediumint`, `bigint`, `decimal`, `numeric`, `float`, `double`, `real`, `double precision`, `datetime`, `varying character`, `character`, `native character`, `varchar`, `nchar`, `nvarchar2`, `unsigned big int`, `boolean`, `blob`, `text`, `clob`, `date`, `json`, `jsonb`
+
+### JSON and JSONB
+
+- `json` is stored as `TEXT`.
+- `jsonb` is stored as SQLite's binary JSON format. TypeORM wraps values with the `jsonb()` function on write and the `json()` function on read for transparent support.
+
+<Note>
+  JSONB support requires SQLite 3.45.0 or newer.
+</Note>

@@ -1,0 +1,189 @@
+---
+title: Embedded entities
+description: Reduce code duplication using composition with embedded entities — merging columns from a shared class into your entity's database table.
+---
+
+## What are embedded entities?
+
+Embedded entities let you use composition instead of inheritance to reduce duplication. An embedded column accepts a class with its own column definitions and merges those columns directly into the owning entity's table.
+
+## The problem: duplicated columns
+
+Consider `User`, `Employee`, and `Student` entities that each have `firstName` and `lastName`:
+
+<CodeGroup>
+
+```typescript User.ts
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: string
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+}
+```
+
+```typescript Employee.ts
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class Employee {
+    @PrimaryGeneratedColumn()
+    id: string
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    salary: string
+}
+```
+
+```typescript Student.ts
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class Student {
+    @PrimaryGeneratedColumn()
+    id: string
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    faculty: string
+}
+```
+
+</CodeGroup>
+
+## The solution: an embedded class
+
+<Steps>
+  <Step title="Create a shared class with the common columns">
+    The class does not need `@Entity()` — it is not a standalone entity.
+
+    ```typescript
+    import { Column } from "typeorm"
+
+    export class Name {
+        @Column()
+        first: string
+
+        @Column()
+        last: string
+    }
+    ```
+  </Step>
+
+  <Step title="Use @Column(() => EmbeddedClass) in your entities">
+    Pass the embedded class as a factory function to `@Column`:
+
+    <CodeGroup>
+
+    ```typescript User.ts
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+    import { Name } from "./Name"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: string
+
+        @Column(() => Name)
+        name: Name
+
+        @Column()
+        isActive: boolean
+    }
+    ```
+
+    ```typescript Employee.ts
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+    import { Name } from "./Name"
+
+    @Entity()
+    export class Employee {
+        @PrimaryGeneratedColumn()
+        id: string
+
+        @Column(() => Name)
+        name: Name
+
+        @Column()
+        salary: number
+    }
+    ```
+
+    ```typescript Student.ts
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+    import { Name } from "./Name"
+
+    @Entity()
+    export class Student {
+        @PrimaryGeneratedColumn()
+        id: string
+
+        @Column(() => Name)
+        name: Name
+
+        @Column()
+        faculty: string
+    }
+    ```
+
+    </CodeGroup>
+  </Step>
+</Steps>
+
+## Resulting table structure
+
+All columns defined in `Name` are merged into each entity's table. TypeORM prefixes the embedded columns with the property name:
+
+```
++-------------+--------------+----------------------------+
+|                          user                           |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| nameFirst   | varchar(255) |                            |
+| nameLast    | varchar(255) |                            |
+| isActive    | boolean      |                            |
++-------------+--------------+----------------------------+
+
++-------------+--------------+----------------------------+
+|                        employee                         |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| nameFirst   | varchar(255) |                            |
+| nameLast    | varchar(255) |                            |
+| salary      | int          |                            |
++-------------+--------------+----------------------------+
+
++-------------+--------------+----------------------------+
+|                         student                         |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| nameFirst   | varchar(255) |                            |
+| nameLast    | varchar(255) |                            |
+| faculty     | varchar(255) |                            |
++-------------+--------------+----------------------------+
+```
+
+<Tip>
+You can use as many columns or relations in embedded classes as you need. Nested embedded classes (embedded within embedded) are also supported.
+</Tip>

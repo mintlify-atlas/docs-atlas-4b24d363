@@ -1,0 +1,150 @@
+---
+title: Active Record vs Data Mapper
+description: Learn the two patterns for interacting with your database in TypeORM — Active Record and Data Mapper — and when to choose each approach.
+---
+
+TypeORM supports two distinct patterns for working with your database: **Active Record** and **Data Mapper**. Both are valid approaches, and understanding the tradeoffs helps you pick the right one for your project.
+
+## Active Record
+
+In the Active Record pattern, you define all your query methods inside the model itself. Entities extend `BaseEntity`, which provides built-in methods to save, remove, and load records directly from the model class.
+
+```typescript
+import { BaseEntity, Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User extends BaseEntity {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+}
+```
+
+Working with an Active Record entity:
+
+```typescript
+// Save a new user
+const user = new User()
+user.firstName = "Timber"
+user.lastName = "Saw"
+user.isActive = true
+await user.save()
+
+// Remove the user
+await user.remove()
+
+// Load users
+const users = await User.find({ skip: 2, take: 5 })
+const newUsers = await User.findBy({ isActive: true })
+const timber = await User.findOneBy({ firstName: "Timber", lastName: "Saw" })
+```
+
+`BaseEntity` provides most of the methods available on a standard `Repository`, so you rarely need to interact with `Repository` or `EntityManager` directly.
+
+### Custom query methods
+
+You can add static methods to the entity class to encapsulate reusable queries:
+
+```typescript
+import { BaseEntity, Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User extends BaseEntity {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+
+    static findByName(firstName: string, lastName: string) {
+        return this.createQueryBuilder("user")
+            .where("user.firstName = :firstName", { firstName })
+            .andWhere("user.lastName = :lastName", { lastName })
+            .getMany()
+    }
+}
+```
+
+Calling the custom method:
+
+```typescript
+const timber = await User.findByName("Timber", "Saw")
+```
+
+## Data Mapper
+
+In the Data Mapper pattern, entities are plain classes with no built-in database methods. All interactions with the database go through a separate **repository** obtained from the `DataSource`.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+}
+```
+
+Working with a Data Mapper entity:
+
+```typescript
+const userRepository = dataSource.getRepository(User)
+
+// Save a new user
+const user = new User()
+user.firstName = "Timber"
+user.lastName = "Saw"
+user.isActive = true
+await userRepository.save(user)
+
+// Remove the user
+await userRepository.remove(user)
+
+// Load users
+const users = await userRepository.find({ skip: 2, take: 5 })
+const newUsers = await userRepository.findBy({ isActive: true })
+const timber = await userRepository.findOneBy({
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+To extend a repository with custom query methods, use the custom repository pattern via `repository.extend()`.
+
+## Choosing a pattern
+
+<CardGroup cols={2}>
+  <Card title="Active Record" icon="bolt">
+    Best for smaller applications where simplicity is a priority. Queries live alongside the entity, making the code easy to follow without jumping between files.
+  </Card>
+  <Card title="Data Mapper" icon="building">
+    Best for larger applications where maintainability matters. Keeping database logic in repositories separates concerns and makes the codebase easier to test and scale.
+  </Card>
+</CardGroup>
+
+<Note>
+  You can mix both patterns in the same project, but it is generally cleaner to pick one and apply it consistently.
+</Note>

@@ -1,0 +1,125 @@
+---
+title: Transactions
+description: Use TypeORM transactions with DataSource, EntityManager, and QueryRunner. Covers isolation levels, savepoints, and managing connection state manually.
+---
+
+Transactions ensure that a group of database operations either all succeed or all fail together. TypeORM supports transactions through `DataSource`, `EntityManager`, and `QueryRunner`.
+
+## Using `DataSource.transaction`
+
+The simplest way to run operations in a transaction is to pass a callback to `dataSource.transaction()`:
+
+```typescript
+await myDataSource.transaction(async (transactionalEntityManager) => {
+    // execute queries using transactionalEntityManager
+})
+```
+
+Or equivalently through the manager:
+
+```typescript
+await myDataSource.manager.transaction(async (transactionalEntityManager) => {
+    // execute queries using transactionalEntityManager
+})
+```
+
+### Saving multiple entities
+
+All operations inside the callback share the same transaction:
+
+```typescript
+await myDataSource.manager.transaction(async (transactionalEntityManager) => {
+    await transactionalEntityManager.save(users)
+    await transactionalEntityManager.save(photos)
+})
+```
+
+<Warning>
+Always use the `transactionalEntityManager` provided by the callback. **Do not use the global entity manager** inside a transaction callback — doing so will bypass the transaction.
+</Warning>
+
+## Isolation levels
+
+Pass an isolation level as the first argument to the transaction method:
+
+```typescript
+await myDataSource.manager.transaction(
+    "SERIALIZABLE",
+    async (transactionalEntityManager) => {
+        // operations
+    },
+)
+```
+
+Available isolation levels: `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE`.
+
+### Database support
+
+| Database | Supported levels |
+|----------|------------------|
+| MySQL | `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` |
+| PostgreSQL | `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` |
+| SQL Server | `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` |
+| SQLite | `SERIALIZABLE` by default; `READ UNCOMMITTED` when shared cache mode is enabled |
+| Oracle | `READ COMMITTED`, `SERIALIZABLE` |
+
+## Using `QueryRunner` for manual transaction control
+
+`QueryRunner` gives you a single database connection and lets you control the transaction lifecycle explicitly. Use this when you need finer control than the callback API provides.
+
+```typescript
+// Create a query runner and acquire a connection
+const queryRunner = dataSource.createQueryRunner()
+await queryRunner.connect()
+
+// Run a query outside any transaction
+await queryRunner.query("SELECT * FROM users")
+
+// You can also use the entity manager bound to this connection
+const users = await queryRunner.manager.find(User)
+
+// Start a transaction
+await queryRunner.startTransaction()
+
+try {
+    await queryRunner.manager.save(user1)
+    await queryRunner.manager.save(user2)
+    await queryRunner.manager.save(photos)
+
+    // Commit if everything succeeded
+    await queryRunner.commitTransaction()
+} catch (err) {
+    // Roll back on any error
+    await queryRunner.rollbackTransaction()
+} finally {
+    // Always release a manually created QueryRunner
+    await queryRunner.release()
+}
+```
+
+### Transaction control methods
+
+| Method | Description |
+|--------|-------------|
+| `startTransaction()` | Opens a new transaction on this query runner. |
+| `commitTransaction()` | Commits all changes made in the transaction. |
+| `rollbackTransaction()` | Rolls back all changes made in the transaction. |
+
+<Note>
+Always call `queryRunner.release()` in a `finally` block. Failing to release a manually created query runner leaks database connections.
+</Note>
+
+## Choosing between the two approaches
+
+<CardGroup cols={2}>
+  <Card title="Callback (DataSource/EntityManager)" icon="rotate-left">
+    - Simpler code
+    - Commit and rollback handled automatically
+    - Best for most use cases
+  </Card>
+  <Card title="QueryRunner (manual)" icon="sliders">
+    - Explicit control over commit/rollback timing
+    - Supports operations outside the transaction on the same connection
+    - Required for savepoints and advanced scenarios
+  </Card>
+</CardGroup>

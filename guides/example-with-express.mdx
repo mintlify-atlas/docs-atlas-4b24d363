@@ -1,0 +1,217 @@
+---
+title: Example with Express
+description: Build a REST API with Express and TypeORM that supports creating, reading, updating, and deleting users.
+---
+
+This guide walks through building a simple user management REST API with Express and TypeORM, backed by a MySQL database.
+
+## Initial setup
+
+<Steps>
+  <Step title="Create the project directory">
+    ```bash
+    mkdir user
+    cd user
+    npm init
+    ```
+
+    Complete the `npm init` prompts to create `package.json`.
+  </Step>
+
+  <Step title="Install TypeScript">
+    ```bash
+    npm install typescript --save-dev
+    ```
+
+    Create `tsconfig.json` at the project root:
+
+    ```json
+    {
+        "compilerOptions": {
+            "lib": ["es5", "es6", "dom"],
+            "target": "es5",
+            "module": "commonjs",
+            "moduleResolution": "node",
+            "emitDecoratorMetadata": true,
+            "experimentalDecorators": true
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Create the entry point">
+    ```bash
+    mkdir src
+    touch src/app.ts
+    ```
+  </Step>
+</Steps>
+
+## Adding Express
+
+Install Express and its type definitions:
+
+```bash
+npm install express
+npm install @types/express --save-dev
+```
+
+Create the basic Express app with route stubs in `src/app.ts`:
+
+```typescript
+import * as express from "express"
+import { Request, Response } from "express"
+
+const app = express()
+app.use(express.json())
+
+app.get("/users", function (req: Request, res: Response) {
+    // list all users
+})
+
+app.get("/users/:id", function (req: Request, res: Response) {
+    // get user by id
+})
+
+app.post("/users", function (req: Request, res: Response) {
+    // create a user
+})
+
+app.put("/users/:id", function (req: Request, res: Response) {
+    // update a user
+})
+
+app.delete("/users/:id", function (req: Request, res: Response) {
+    // delete a user
+})
+
+app.listen(3000)
+```
+
+## Adding TypeORM
+
+Install TypeORM, `reflect-metadata`, and the MySQL driver:
+
+```bash
+npm install typeorm reflect-metadata mysql2
+```
+
+<Note>
+  `reflect-metadata` must be imported before any TypeORM code runs. The example below imports it at the top of `app.ts`.
+</Note>
+
+**`src/app-data-source.ts`** — configure the database connection:
+
+```typescript
+import { DataSource } from "typeorm"
+
+export const myDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+    logging: true,
+    synchronize: true,
+})
+```
+
+**`src/entities/user.entity.ts`** — define the User entity:
+
+```typescript
+import { Entity, Column, PrimaryGeneratedColumn } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+## Wiring it together
+
+Update `src/app.ts` to initialize the data source and implement the route handlers:
+
+```typescript
+import "reflect-metadata"
+import * as express from "express"
+import { Request, Response } from "express"
+import { User } from "./entities/User"
+import { myDataSource } from "./app-data-source"
+
+// Initialize the database connection
+try {
+    await myDataSource.initialize()
+    console.log("Data Source has been initialized!")
+} catch (error) {
+    console.error("Error during Data Source initialization:", error)
+}
+
+const app = express()
+app.use(express.json())
+
+// GET /users — return all users
+app.get("/users", async function (req: Request, res: Response) {
+    const users = await myDataSource.getRepository(User).find()
+    res.json(users)
+})
+
+// GET /users/:id — return a single user
+app.get("/users/:id", async function (req: Request, res: Response) {
+    const results = await myDataSource.getRepository(User).findOneBy({
+        id: req.params.id,
+    })
+    return res.send(results)
+})
+
+// POST /users — create a new user
+app.post("/users", async function (req: Request, res: Response) {
+    const user = await myDataSource.getRepository(User).create(req.body)
+    const results = await myDataSource.getRepository(User).save(user)
+    return res.send(results)
+})
+
+// PUT /users/:id — update an existing user
+app.put("/users/:id", async function (req: Request, res: Response) {
+    const user = await myDataSource.getRepository(User).findOneBy({
+        id: req.params.id,
+    })
+    myDataSource.getRepository(User).merge(user, req.body)
+    const results = await myDataSource.getRepository(User).save(user)
+    return res.send(results)
+})
+
+// DELETE /users/:id — delete a user
+app.delete("/users/:id", async function (req: Request, res: Response) {
+    const results = await myDataSource.getRepository(User).delete(req.params.id)
+    return res.send(results)
+})
+
+app.listen(3000)
+```
+
+## Compiling and running
+
+```bash
+# Compile TypeScript
+npx tsc
+
+# Run the compiled output
+node src/app.js
+```
+
+<Tip>
+  Install [ts-node](https://github.com/TypeStrong/ts-node) to run TypeScript directly without a separate compile step during development:
+  ```bash
+  npm install ts-node --save-dev
+  npx ts-node src/app.ts
+  ```
+</Tip>

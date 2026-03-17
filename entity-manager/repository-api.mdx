@@ -1,0 +1,523 @@
+---
+title: Repository API
+description: Complete API reference for TypeORM's Repository, including all methods, save/remove options, and aggregation helpers.
+---
+
+All methods below are available on a `Repository<T>` instance returned by `dataSource.getRepository(Entity)` or `manager.getRepository(Entity)`.
+
+## Properties
+
+### manager
+
+The `EntityManager` used by this repository.
+
+```typescript
+const manager = repository.manager
+```
+
+### metadata
+
+The `EntityMetadata` for the entity managed by this repository.
+
+```typescript
+const metadata = repository.metadata
+```
+
+### queryRunner
+
+The query runner used by this repository. Only set on transactional instances.
+
+```typescript
+const queryRunner = repository.queryRunner
+```
+
+### target
+
+The entity class managed by this repository.
+
+```typescript
+const target = repository.target
+```
+
+## Query builder
+
+### createQueryBuilder
+
+Creates a `QueryBuilder` for this entity.
+
+```typescript
+const users = await repository
+    .createQueryBuilder("user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+## Entity instantiation
+
+### create
+
+Creates a new entity instance without persisting it. Optionally accepts initial property values.
+
+```typescript
+const user = repository.create()
+const user = repository.create({
+    id: 1,
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+### merge
+
+Merges multiple plain objects into a single entity instance.
+
+```typescript
+const user = new User()
+repository.merge(user, { firstName: "Timber" }, { lastName: "Saw" })
+```
+
+### preload
+
+Creates a new entity from a plain object. If the entity already exists in the database (matched by id), loads it and replaces values with those from the given object. Returns `undefined` if no matching id is found.
+
+```typescript
+const partialUser = {
+    id: 1,
+    firstName: "Rizzrak",
+    profile: { id: 1 },
+}
+const user = await repository.preload(partialUser)
+// { id: 1, firstName: "Rizzrak", lastName: "Saw", profile: { id: 1, ... } }
+```
+
+## Persistence methods
+
+### save
+
+Inserts the entity if it does not yet exist, or updates it if it does. Returns the saved entity/entities.
+
+```typescript
+await repository.save(user)
+await repository.save([category1, category2, category3])
+```
+
+### insert
+
+Inserts a new entity or array of entities directly.
+
+```typescript
+await repository.insert({
+    firstName: "Timber",
+    lastName: "Timber",
+})
+
+await repository.insert([
+    { firstName: "Foo", lastName: "Bar" },
+    { firstName: "Rizz", lastName: "Rak" },
+])
+```
+
+### update
+
+Updates entities by id, condition, or array of condition objects.
+
+```typescript
+// by primary key
+await repository.update(1, { firstName: "Rizzrak" })
+
+// by condition
+await repository.update({ age: 18 }, { category: "ADULT" })
+
+// with RETURNING (supported drivers only)
+const result = await repository.update(
+    1,
+    { firstName: "Rizzrak" },
+    { returning: ["id", "firstName"] },
+)
+console.log(result.raw) // [{ id: 1, firstName: "Rizzrak" }]
+
+// array of condition objects (OR'd)
+await repository.update([{ status: "expired" }, { flagged: true }], {
+    active: false,
+})
+```
+
+### updateAll
+
+Updates all entities without a WHERE clause.
+
+```typescript
+await repository.updateAll({ category: "ADULT" })
+
+// with RETURNING
+await repository.updateAll(
+    { category: "ADULT" },
+    { returning: "*" },
+)
+```
+
+### upsert
+
+Inserts entities unless a conflict is detected on the specified columns, in which case it updates instead.
+
+```typescript
+await repository.upsert(
+    [
+        { externalId: "abc123", firstName: "Rizzrak" },
+        { externalId: "bca321", firstName: "Karzzir" },
+    ],
+    ["externalId"],
+)
+```
+
+Advanced options:
+
+```typescript
+// skip update if no values changed (PostgreSQL)
+await repository.upsert(
+    [
+        { externalId: "abc123", firstName: "Rizzrak" },
+        { externalId: "bca321", firstName: "Karzzir" },
+    ],
+    {
+        conflictPaths: ["externalId"],
+        skipUpdateIfNoValuesChanged: true,
+    },
+)
+
+// with partial index predicate (PostgreSQL)
+await repository.upsert(
+    [
+        { externalId: "abc123", firstName: "Rizzrak", dateAdded: "2020-01-01" },
+        { externalId: "bca321", firstName: "Karzzir", dateAdded: "2022-01-01" },
+    ],
+    {
+        conflictPaths: ["externalId"],
+        skipUpdateIfNoValuesChanged: true,
+        indexPredicate: "dateAdded > 2020-01-01",
+    },
+)
+
+// with RETURNING
+const { raw } = await repository.upsert(
+    { externalId: "abc123", firstName: "Rizzrak" },
+    {
+        conflictPaths: ["externalId"],
+        returning: ["externalId", "firstName"],
+    },
+)
+```
+
+### remove
+
+Removes a loaded entity or array of entities in a single transaction. Returns the removed entity/entities.
+
+```typescript
+await repository.remove(user)
+await repository.remove([category1, category2, category3])
+```
+
+### delete
+
+Deletes by id, id array, or conditions without requiring a loaded entity.
+
+```typescript
+await repository.delete(1)
+await repository.delete([1, 2, 3])
+await repository.delete({ firstName: "Timber" })
+```
+
+### deleteAll
+
+Deletes all entities without a WHERE clause.
+
+```typescript
+await repository.deleteAll()
+// DELETE FROM user
+```
+
+### softDelete and restore
+
+Soft-delete marks rows with a timestamp in `@DeleteDateColumn` instead of removing them. Use `restore` to undo a soft-delete.
+
+```typescript
+// soft delete
+await repository.softDelete(1)
+await repository.softDelete([1, 2, 3])
+await repository.softDelete({ firstName: "Jake" })
+
+// restore
+await repository.restore(1)
+
+// bulk soft delete by different conditions
+await repository.softDelete([{ firstName: "Jake" }, { age: 25 }, { id: 42 }])
+```
+
+### softRemove and recover
+
+Alternative to `softDelete`/`restore` that works with loaded entity instances:
+
+```typescript
+const entities = await repository.find()
+const softRemoved = await repository.softRemove(entities)
+
+// recover them later
+await repository.recover(softRemoved)
+```
+
+### increment
+
+Increments a numeric column by the given amount for all matching entities.
+
+```typescript
+await repository.increment({ firstName: "Timber" }, "age", 3)
+```
+
+### decrement
+
+Decrements a numeric column by the given amount for all matching entities.
+
+```typescript
+await repository.decrement({ firstName: "Timber" }, "age", 3)
+```
+
+## Find methods
+
+### find
+
+Finds entities matching the given `FindOptions`.
+
+```typescript
+const timbers = await repository.find({
+    where: { firstName: "Timber" },
+})
+```
+
+### findBy
+
+Finds entities matching the given `FindOptionsWhere`.
+
+```typescript
+const timbers = await repository.findBy({ firstName: "Timber" })
+```
+
+### findAndCount
+
+Finds entities matching `FindOptions` and also returns the total count (ignoring pagination settings).
+
+```typescript
+const [timbers, timbersCount] = await repository.findAndCount({
+    where: { firstName: "Timber" },
+})
+```
+
+### findAndCountBy
+
+Finds entities matching `FindOptionsWhere` and also returns the total count.
+
+```typescript
+const [timbers, timbersCount] = await repository.findAndCountBy({
+    firstName: "Timber",
+})
+```
+
+### findOne
+
+Finds the first entity matching `FindOptions`. Returns `null` if not found.
+
+```typescript
+const timber = await repository.findOne({
+    where: { firstName: "Timber" },
+})
+```
+
+### findOneBy
+
+Finds the first entity matching `FindOptionsWhere`. Returns `null` if not found.
+
+```typescript
+const timber = await repository.findOneBy({ firstName: "Timber" })
+```
+
+### findOneOrFail
+
+Finds the first entity matching `FindOptions`. Throws `EntityNotFoundError` if not found.
+
+```typescript
+const timber = await repository.findOneOrFail({
+    where: { firstName: "Timber" },
+})
+```
+
+### findOneByOrFail
+
+Finds the first entity matching `FindOptionsWhere`. Throws `EntityNotFoundError` if not found.
+
+```typescript
+const timber = await repository.findOneByOrFail({ firstName: "Timber" })
+```
+
+## Count and existence methods
+
+### count
+
+Counts entities matching the given `FindOptions`.
+
+```typescript
+const count = await repository.count({
+    where: { firstName: "Timber" },
+})
+```
+
+### countBy
+
+Counts entities matching `FindOptionsWhere`.
+
+```typescript
+const count = await repository.countBy({ firstName: "Timber" })
+```
+
+### exists
+
+Returns `true` if at least one entity matches the given `FindOptions`.
+
+```typescript
+const exists = await repository.exists({
+    where: { firstName: "Timber" },
+})
+```
+
+### existsBy
+
+Returns `true` if at least one entity matches `FindOptionsWhere`.
+
+```typescript
+const exists = await repository.existsBy({ firstName: "Timber" })
+```
+
+## Aggregation methods
+
+### sum
+
+Returns the sum of a numeric column for all matching entities.
+
+```typescript
+const sum = await repository.sum("age", { firstName: "Timber" })
+```
+
+### average
+
+Returns the average of a numeric column for all matching entities.
+
+```typescript
+const average = await repository.average("age", { firstName: "Timber" })
+```
+
+### minimum
+
+Returns the minimum value of a numeric column for all matching entities.
+
+```typescript
+const minimum = await repository.minimum("age", { firstName: "Timber" })
+```
+
+### maximum
+
+Returns the maximum value of a numeric column for all matching entities.
+
+```typescript
+const maximum = await repository.maximum("age", { firstName: "Timber" })
+```
+
+## Identity methods
+
+### hasId
+
+Returns `true` if the entity's primary column property is defined.
+
+```typescript
+if (repository.hasId(user)) {
+    // ...
+}
+```
+
+### getId
+
+Returns the primary column value(s) for the entity.
+
+```typescript
+const userId = repository.getId(user) // userId === 1
+```
+
+## Utility methods
+
+### query
+
+Executes a raw SQL query.
+
+```typescript
+const rawData = await repository.query(`SELECT * FROM USERS`)
+
+// MySQL / SQLite
+const rawData = await repository.query(
+    "SELECT * FROM USERS WHERE name = ? and age = ?",
+    ["John", 24],
+)
+
+// PostgreSQL / CockroachDB
+const rawData = await repository.query(
+    "SELECT * FROM USERS WHERE name = $1 and age = $2",
+    ["John", 24],
+)
+```
+
+### clear
+
+Truncates the table for this entity. Cascade is supported on PostgreSQL, CockroachDB, and Oracle only.
+
+```typescript
+await repository.clear()
+
+// With cascade (PostgreSQL / CockroachDB / Oracle only)
+await repository.clear({ cascade: true })
+```
+
+## Save and remove options
+
+Optional `SaveOptions` can be passed to `save`:
+
+<AccordionGroup>
+  <Accordion title="SaveOptions">
+    | Option | Type | Description |
+    | --- | --- | --- |
+    | `data` | `any` | Additional data passed to subscribers. |
+    | `listeners` | `boolean` | Whether to call listeners/subscribers. Default: `true`. |
+    | `transaction` | `boolean` | Whether to wrap the operation in a transaction. Default: `true`. |
+    | `chunk` | `number` | Break the save into batches of this size. Useful for large inserts. |
+    | `reload` | `boolean` | Reload the entity after save (for databases without RETURNING). Default: `true`. |
+
+    ```typescript
+    // save in batches of 1000
+    userRepository.save(users, { chunk: 1000 })
+    ```
+  </Accordion>
+
+  <Accordion title="RemoveOptions">
+    | Option | Type | Description |
+    | --- | --- | --- |
+    | `data` | `any` | Additional data passed to subscribers. |
+    | `listeners` | `boolean` | Whether to call listeners/subscribers. Default: `true`. |
+    | `transaction` | `boolean` | Whether to wrap the operation in a transaction. Default: `true`. |
+    | `chunk` | `number` | Break the removal into batches of this size. |
+
+    ```typescript
+    // remove in batches of 1000
+    userRepository.remove(users, { chunk: 1000 })
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Other repository types
+
+- **TreeRepository** — see [Tree entities](/entity/tree-entities)
+- **MongoRepository** — see [MongoDB](/drivers/mongodb)

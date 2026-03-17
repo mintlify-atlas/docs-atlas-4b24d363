@@ -1,0 +1,238 @@
+---
+title: Working with EntityManager
+description: Learn how to use TypeORM's EntityManager to insert, update, delete, and query any entity from a single place.
+---
+
+`EntityManager` lets you manage (insert, update, delete, load, etc.) any entity. Think of it as a single collection of all entity repositories in one place. You access it through your `DataSource`.
+
+## Getting the EntityManager
+
+Access `EntityManager` via the `manager` property on your data source:
+
+```typescript
+import { DataSource } from "typeorm"
+import { User } from "./entity/User"
+
+const myDataSource = new DataSource(/*...*/)
+const user = await myDataSource.manager.findOneBy(User, {
+    id: 1,
+})
+user.name = "Umed"
+await myDataSource.manager.save(user)
+```
+
+## Basic CRUD operations
+
+<Steps>
+  <Step title="Create">
+    Use `create` to instantiate a new entity (does not persist to DB), then `save` to insert or update it:
+
+    ```typescript
+    const user = myDataSource.manager.create(User, {
+        firstName: "Timber",
+        lastName: "Saw",
+    })
+    await myDataSource.manager.save(user)
+    ```
+  </Step>
+
+  <Step title="Read">
+    Use `find`, `findBy`, `findOne`, or `findOneBy` to query entities:
+
+    ```typescript
+    // Find many with conditions
+    const users = await myDataSource.manager.find(User, {
+        where: { firstName: "Timber" },
+    })
+
+    // Find one by primary key
+    const user = await myDataSource.manager.findOneBy(User, { id: 1 })
+    ```
+  </Step>
+
+  <Step title="Update">
+    Use `save` for full updates or `update` for partial field updates:
+
+    ```typescript
+    // save performs insert-or-update
+    user.name = "Updated Name"
+    await myDataSource.manager.save(user)
+
+    // update targets rows by criteria
+    await myDataSource.manager.update(User, 1, { firstName: "Rizzrak" })
+    ```
+  </Step>
+
+  <Step title="Delete">
+    Use `remove` to delete loaded entity instances, or `delete` to delete by id/criteria:
+
+    ```typescript
+    // delete a loaded entity
+    await myDataSource.manager.remove(user)
+
+    // delete by id or criteria
+    await myDataSource.manager.delete(User, 1)
+    await myDataSource.manager.delete(User, { firstName: "Timber" })
+    ```
+  </Step>
+</Steps>
+
+## Save
+
+`save` inserts the entity if it does not exist yet, or updates it if it does. It works in a single transaction when called from a non-transactional manager.
+
+```typescript
+// save a single entity
+await myDataSource.manager.save(user)
+
+// save multiple entities at once
+await myDataSource.manager.save([category1, category2, category3])
+```
+
+<Note>
+  Undefined properties are skipped during save. To set a column to `NULL`, explicitly assign `null`.
+</Note>
+
+## Find
+
+```typescript
+// Find with full FindOptions
+const timbers = await myDataSource.manager.find(User, {
+    where: { firstName: "Timber" },
+})
+
+// Find with simple where object
+const timbers = await myDataSource.manager.findBy(User, {
+    firstName: "Timber",
+})
+
+// Find with count (useful for pagination)
+const [timbers, timbersCount] = await myDataSource.manager.findAndCount(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+## FindOne
+
+```typescript
+// Returns the first match or null
+const timber = await myDataSource.manager.findOne(User, {
+    where: { firstName: "Timber" },
+})
+
+// Throws EntityNotFoundError if no match
+const timber = await myDataSource.manager.findOneOrFail(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+## Remove
+
+`remove` deletes an entity or array of entities. The entity must be loaded first.
+
+```typescript
+await myDataSource.manager.remove(user)
+await myDataSource.manager.remove([category1, category2, category3])
+```
+
+## Delete
+
+`delete` removes rows by id, id array, or conditions without needing a loaded entity:
+
+```typescript
+await myDataSource.manager.delete(User, 1)
+await myDataSource.manager.delete(User, [1, 2, 3])
+await myDataSource.manager.delete(User, { firstName: "Timber" })
+```
+
+## Update
+
+`update` applies partial field changes to rows matching the given criteria:
+
+```typescript
+// update by primary key
+await myDataSource.manager.update(User, 1, { firstName: "Rizzrak" })
+
+// update by condition
+await myDataSource.manager.update(User, { age: 18 }, { category: "ADULT" })
+```
+
+## Upsert
+
+`upsert` inserts entities unless a conflict is detected on the specified columns, in which case it updates instead. Supported on AuroraDataApi, CockroachDB, MySQL, Postgres, and SQLite.
+
+```typescript
+await myDataSource.manager.upsert(
+    User,
+    [
+        { externalId: "abc123", firstName: "Rizzrak" },
+        { externalId: "bca321", firstName: "Karzzir" },
+    ],
+    ["externalId"],
+)
+```
+
+## Count
+
+```typescript
+const count = await myDataSource.manager.count(User, {
+    where: { firstName: "Timber" },
+})
+
+// shorthand with FindOptionsWhere
+const count = await myDataSource.manager.countBy(User, { firstName: "Timber" })
+```
+
+## Transactions
+
+To run multiple operations atomically, use the `transaction` method. Inside the callback, you **must** use the provided manager instance — not the global one.
+
+```typescript
+await myDataSource.manager.transaction(async (transactionalEntityManager) => {
+    await transactionalEntityManager.save(user1)
+    await transactionalEntityManager.save(user2)
+})
+```
+
+<Warning>
+  Never use the global `dataSource.manager` inside a transaction callback. Always use the transactional manager provided as the callback argument.
+</Warning>
+
+## Raw queries
+
+Execute raw SQL when you need operations outside the ORM abstraction:
+
+```typescript
+const rawData = await myDataSource.manager.query(`SELECT * FROM USERS`)
+```
+
+For parameterized queries (recommended to avoid SQL injection), the parameter syntax differs by driver:
+
+<Tabs>
+  <Tab title="MySQL / SQLite">
+    ```typescript
+    const rawData = await manager.query(
+        "SELECT * FROM USERS WHERE name = ? and age = ?",
+        ["John", 24],
+    )
+    ```
+  </Tab>
+  <Tab title="PostgreSQL / CockroachDB">
+    ```typescript
+    const rawData = await manager.query(
+        "SELECT * FROM USERS WHERE name = $1 and age = $2",
+        ["John", 24],
+    )
+    ```
+  </Tab>
+  <Tab title="MSSQL">
+    ```typescript
+    const rawData = await manager.query(
+        "SELECT * FROM USERS WHERE name = @0 and age = @1",
+        ["John", 24],
+    )
+    ```
+  </Tab>
+</Tabs>
+
+See the [EntityManager API reference](/entity-manager/entity-manager-api) for a complete list of all available methods.

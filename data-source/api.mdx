@@ -1,0 +1,329 @@
+---
+title: API reference
+description: Complete API reference for the TypeORM DataSource class.
+---
+
+## Properties
+
+### `options`
+
+The `DataSourceOptions` object passed to the constructor.
+
+```typescript
+const dataSourceOptions: DataSourceOptions = dataSource.options
+```
+
+### `isInitialized`
+
+Indicates whether `initialize()` has been called and the database connection (or pool) is open.
+
+```typescript
+const isInitialized: boolean = dataSource.isInitialized
+```
+
+### `driver`
+
+The underlying database driver used by this data source.
+
+```typescript
+const driver: Driver = dataSource.driver
+```
+
+### `manager`
+
+The `EntityManager` scoped to this data source. Use it to perform operations on any registered entity.
+
+```typescript
+const manager: EntityManager = dataSource.manager
+const users = await manager.find(User)
+```
+
+### `mongoManager`
+
+The `MongoEntityManager` for MongoDB data sources. Only available when `type: "mongodb"` is set.
+
+```typescript
+const manager: MongoEntityManager = dataSource.mongoManager
+const users = await manager.find(User)
+```
+
+---
+
+## Lifecycle methods
+
+### `initialize()`
+
+Opens the database connection or connection pool. Call this once during application bootstrap.
+
+```typescript
+await dataSource.initialize()
+```
+
+During initialization TypeORM builds all entity metadata, optionally runs migrations (`migrationsRun: true`), and optionally synchronizes the schema (`synchronize: true`).
+
+### `destroy()`
+
+Closes all connections in the pool. Call this when the application is shutting down.
+
+```typescript
+await dataSource.destroy()
+```
+
+---
+
+## Schema methods
+
+### `synchronize()`
+
+Alters the database schema to match the registered entities. Equivalent to setting `synchronize: true` in options, but invoked manually.
+
+```typescript
+await dataSource.synchronize()
+```
+
+Pass `true` to drop and recreate the entire schema:
+
+```typescript
+await dataSource.synchronize(true) // drops DB first
+```
+
+### `dropDatabase()`
+
+Drops the database and all its data.
+
+```typescript
+await dataSource.dropDatabase()
+```
+
+<Warning>
+  `dropDatabase()` permanently destroys all data. Never call this in production.
+</Warning>
+
+---
+
+## Migration methods
+
+### `runMigrations()`
+
+Executes all pending migrations and returns an array of the migrations that ran.
+
+```typescript
+await dataSource.runMigrations()
+
+// With options
+await dataSource.runMigrations({
+    transaction: "all", // "all" | "none" | "each"
+    fake: false,
+})
+```
+
+### `undoLastMigration()`
+
+Reverts the most recently executed migration.
+
+```typescript
+await dataSource.undoLastMigration()
+
+// With options
+await dataSource.undoLastMigration({
+    transaction: "all",
+    fake: false,
+})
+```
+
+### `showMigrations()`
+
+Lists all migrations and whether they have been executed. Returns `true` if there are pending (unexecuted) migrations.
+
+```typescript
+const hasPending: boolean = await dataSource.showMigrations()
+```
+
+---
+
+## Entity and metadata methods
+
+### `hasMetadata()`
+
+Returns `true` if entity metadata is registered for the given entity class, target name, or table name.
+
+```typescript
+if (dataSource.hasMetadata(User)) {
+    const userMetadata = dataSource.getMetadata(User)
+}
+```
+
+### `getMetadata()`
+
+Returns the `EntityMetadata` for the given entity. Throws if not found.
+
+```typescript
+const userMetadata = dataSource.getMetadata(User)
+// userMetadata.tableName, userMetadata.columns, etc.
+```
+
+### `getRepository()`
+
+Returns a `Repository` for the given entity. You can also pass a table name string.
+
+```typescript
+const repository = dataSource.getRepository(User)
+const users = await repository.find()
+```
+
+### `getTreeRepository()`
+
+Returns a `TreeRepository` for the given entity. Only entities decorated with `@Tree()` support tree repositories.
+
+```typescript
+const repository = dataSource.getTreeRepository(Category)
+const categories = await repository.findTrees()
+```
+
+### `getMongoRepository()`
+
+Returns a `MongoRepository` for the given entity. Only available for MongoDB data sources.
+
+```typescript
+const repository = dataSource.getMongoRepository(User)
+const cursor = repository.createEntityCursor()
+const first = await cursor.next()
+```
+
+---
+
+## Query methods
+
+### `query()`
+
+Executes a raw SQL query and returns the raw database response.
+
+```typescript
+const rawData = await dataSource.query("SELECT * FROM users")
+```
+
+Use parameterized queries to prevent SQL injection. Parameter syntax differs by driver:
+
+<CodeGroup>
+
+```typescript MySQL / SQLite / MariaDB
+const rows = await dataSource.query(
+    "SELECT * FROM users WHERE name = ? AND age = ?",
+    ["John", 24],
+)
+```
+
+```typescript PostgreSQL / CockroachDB
+const rows = await dataSource.query(
+    "SELECT * FROM users WHERE name = $1 AND age = $2",
+    ["John", 24],
+)
+```
+
+```typescript Oracle
+const rows = await dataSource.query(
+    "SELECT * FROM users WHERE name = :1 AND age = :2",
+    ["John", 24],
+)
+```
+
+```typescript Spanner
+const rows = await dataSource.query(
+    "SELECT * FROM users WHERE name = @param0 AND age = @param1",
+    ["John", 24],
+)
+```
+
+```typescript SQL Server
+const rows = await dataSource.query(
+    "SELECT * FROM users WHERE name = @0 AND age = @1",
+    ["John", 24],
+)
+```
+
+</CodeGroup>
+
+### `sql` (template tag)
+
+Executes a raw SQL query using a tagged template literal. Expressions are automatically converted to the correct parameterized form for the active driver.
+
+```typescript
+const rows = await dataSource.sql`SELECT * FROM users WHERE name = ${"John"} AND age = ${24}`
+```
+
+### `createQueryBuilder()`
+
+Creates a `SelectQueryBuilder` to construct and execute complex queries.
+
+```typescript
+// Without entity
+const qb = dataSource.createQueryBuilder()
+
+// With entity and alias
+const users = await dataSource
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+
+// Shorthand with entity and alias
+const users = await dataSource
+    .createQueryBuilder(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+### `transaction()`
+
+Wraps a function in a database transaction. All operations inside must use the provided `EntityManager`.
+
+```typescript
+await dataSource.transaction(async (manager) => {
+    await manager.save(user)
+    await manager.save(photo)
+})
+
+// With isolation level
+await dataSource.transaction("SERIALIZABLE", async (manager) => {
+    await manager.save(user)
+})
+```
+
+### `createQueryRunner()`
+
+Creates a `QueryRunner` for executing queries on a single, manually controlled connection. Useful for explicit transaction management and replication mode selection.
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+
+await queryRunner.connect()
+try {
+    await queryRunner.startTransaction()
+    await queryRunner.manager.save(user)
+    await queryRunner.commitTransaction()
+} catch (error) {
+    await queryRunner.rollbackTransaction()
+} finally {
+    await queryRunner.release()
+}
+```
+
+Pass `"master"` or `"slave"` to control which replication node handles the queries:
+
+```typescript
+const masterQueryRunner = dataSource.createQueryRunner("master")
+const slaveQueryRunner = dataSource.createQueryRunner("slave")
+```
+
+---
+
+## Other methods
+
+### `setOptions()`
+
+Updates the data source options after construction (before or after initialization). Useful for overriding configuration at runtime.
+
+```typescript
+dataSource.setOptions({ logging: true })
+```
